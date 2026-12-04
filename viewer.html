@@ -1015,8 +1015,17 @@ window.__CLOUD_CFG__ = { owner: "DJH5257", repo: "spaceqr-3d" };
           const cfg = window.__CLOUD_CFG__;
           const urls = [`data/${encodeURIComponent(id)}.json?t=${Date.now()}`];
           if (cfg && cfg.owner && cfg.repo) {
-            urls.unshift(`https://cdn.jsdelivr.net/gh/${cfg.owner}/${cfg.repo}@main/data/${encodeURIComponent(id)}.json`);
-            urls.push(`https://raw.githubusercontent.com/${cfg.owner}/${cfg.repo}/main/data/${encodeURIComponent(id)}.json`);
+            const branches = cfg.branch ? [cfg.branch] : ['main', 'master'];
+            if (!branches.includes('main')) branches.push('main');
+            if (!branches.includes('master')) branches.push('master');
+            const cdnUrls = [];
+            const rawUrls = [];
+            branches.forEach(br => {
+              cdnUrls.push(`https://cdn.jsdelivr.net/gh/${cfg.owner}/${cfg.repo}@${br}/data/${encodeURIComponent(id)}.json`);
+              rawUrls.push(`https://raw.githubusercontent.com/${cfg.owner}/${cfg.repo}/${br}/data/${encodeURIComponent(id)}.json`);
+            });
+            urls.unshift(...cdnUrls);
+            urls.push(...rawUrls);
           }
           for (const u of urls) {
             try {
