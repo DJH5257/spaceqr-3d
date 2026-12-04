@@ -387,7 +387,7 @@ const Space3D = (() => {
       ];
       if (openProgress <= 0.001) return pts;
 
-      if (role === 'drawer' || (role === 'handle' && b.attach === 'drawer')) {
+      if (role === 'drawer' || role === 'drawerBox' || (role === 'handle' && b.attach === 'drawer')) {
         const pull = (b.pullZ || 240) * openProgress;
         for (let i = 0; i < 8; i++) pts[i][2] += pull;
         return pts;
@@ -504,26 +504,47 @@ const Space3D = (() => {
         const rawBoxes = (o.boxes || []);
 
         const boxItems = [];
-        rawBoxes.forEach((b, bi) => {
-          const pKey = `${o.id || oi}:b:${bi}`;
+        const pushBoxItem = (b, bi, pKey, role) => {
           if (hiddenPartKeys.has(pKey)) return;
-          const role = guessPartRole(b, o.name, bi);
           if (hideDoors && (role === 'door' || role === 'drawer' || role === 'handle')) return;
-
           const wc = boxWorldCorners(b, role, objBounds);
           let sx = 0, sy = 0, sz = 0;
           for (let k = 0; k < 8; k++) { sx += wc[k][0]; sy += wc[k][1]; sz += wc[k][2]; }
           const d = proj(sx / 8, sy / 8, sz / 8).d;
           boxItems.push({ b, bi, pKey, role, wc, d });
+        };
+
+        rawBoxes.forEach((b, bi) => {
+          const pKey = `${o.id || oi}:b:${bi}`;
+          const role = guessPartRole(b, o.name, bi);
+          pushBoxItem(b, bi, pKey, role);
+
+          /* 抽屉面板自动补齐完整抽屉盒（底板 + 左/右/后抽帮），拉开时真实立体且每块板都可点击查尺寸 */
+          if (role === 'drawer' && (b.z1 - b.z0) <= 50 && (b.x1 - b.x0) > 100 && (b.y1 - b.y0) > 80) {
+            const st = 15, bt = 9;
+            const bx0 = b.x0 + 22, bx1 = b.x1 - 22;
+            const by0 = b.y0 + 14, by1 = Math.max(by0 + 55, b.y1 - 24);
+            const cabBackZ = objBounds ? (objBounds.z0 + 36) : Math.max(20, b.z0 - 420);
+            const bd = Math.min(440, Math.max(120, b.z0 - cabBackZ));
+            const bz1 = b.z0, bz0 = b.z0 - bd;
+            const pz = b.pullZ || 240;
+            const bn = String(b.name || '抽屉').replace(/面板$/, '');
+            if (bx1 - bx0 > st * 2 + 20) {
+              pushBoxItem({ x0: bx0 + st, x1: bx1 - st, y0: by0, y1: by0 + bt, z0: bz0 + st, z1: bz1, mat: 'cab', role: 'drawerBox', pullZ: pz, name: bn + '底板' }, bi, pKey + ':bot', 'drawerBox');
+              pushBoxItem({ x0: bx0, x1: bx0 + st, y0: by0, y1: by1, z0: bz0, z1: bz1, mat: 'cab', role: 'drawerBox', pullZ: pz, name: bn + '左抽帮' }, bi, pKey + ':l', 'drawerBox');
+              pushBoxItem({ x0: bx1 - st, x1: bx1, y0: by0, y1: by1, z0: bz0, z1: bz1, mat: 'cab', role: 'drawerBox', pullZ: pz, name: bn + '右抽帮' }, bi, pKey + ':r', 'drawerBox');
+              pushBoxItem({ x0: bx0 + st, x1: bx1 - st, y0: by0, y1: by1, z0: bz0, z1: bz0 + st, mat: 'cab', role: 'drawerBox', pullZ: pz, name: bn + '后抽帮' }, bi, pKey + ':bk', 'drawerBox');
+            }
+          }
 
           /* 如果开灯且是层板/顶板，在其底面记录一条暖色 LED 灯带 */
-          if (lightsOn && (role === 'shelf' || (role === 'panel' && /顶板|层板/.test(b.name || '')))) {
+          if (!hiddenPartKeys.has(pKey) && lightsOn && (role === 'shelf' || (role === 'panel' && /顶板|层板/.test(b.name || '')))) {
             const ly = b.y0 - 2;
             const lz = b.z0 + (b.z1 - b.z0) * 0.25;
             ledStrips.push({
               p1: proj(b.x0 + 14, ly, lz),
               p2: proj(b.x1 - 14, ly, lz),
-              d: d
+              d: 0
             });
           }
         });
