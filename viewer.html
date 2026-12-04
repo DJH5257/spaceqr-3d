@@ -848,7 +848,7 @@ const Space3D = (() => {
 
 </script>
 <script>
-window.__CLOUD_CFG__ = { owner: "DJH5257", repo: "spaceqr-3d" };
+window.__CLOUD_CFG__ = { owner: "DJH5257", repo: "spaceqr-3d", branch: "main" };
 (() => {
   const $ = s => document.querySelector(s);
   const viewer = Space3D.createViewer($('#cvSpace'));
@@ -1008,28 +1008,36 @@ window.__CLOUD_CFG__ = { owner: "DJH5257", repo: "spaceqr-3d" };
       return;
     }
 
-    const isCloud = !!(window.__CLOUD_CFG__ || /\.github\.io$/i.test(location.hostname));
+    const isCloud = !!(window.__CLOUD_CFG__ || /\.(github\.io|githack\.com)$/i.test(location.hostname));
     if (isCloud) {
       try {
         if (!cachedCloudDoc) {
           const cfg = window.__CLOUD_CFG__;
-          const urls = [`data/${encodeURIComponent(id)}.json?t=${Date.now()}`];
+          const urls = [];
           if (cfg && cfg.owner && cfg.repo) {
             const branches = cfg.branch ? [cfg.branch] : ['main', 'master'];
             if (!branches.includes('main')) branches.push('main');
             if (!branches.includes('master')) branches.push('master');
-            const cdnUrls = [];
-            const rawUrls = [];
+            const br0 = branches[0];
+            /* 国内优先：fastly / gcore / cdn jsDelivr → ghfast 国内镜像 → 同源 → raw */
+            urls.push(`https://fastly.jsdelivr.net/gh/${cfg.owner}/${cfg.repo}@${br0}/data/${encodeURIComponent(id)}.json`);
+            urls.push(`https://gcore.jsdelivr.net/gh/${cfg.owner}/${cfg.repo}@${br0}/data/${encodeURIComponent(id)}.json`);
+            urls.push(`https://cdn.jsdelivr.net/gh/${cfg.owner}/${cfg.repo}@${br0}/data/${encodeURIComponent(id)}.json`);
+            urls.push(`https://ghfast.top/https://raw.githubusercontent.com/${cfg.owner}/${cfg.repo}/${br0}/data/${encodeURIComponent(id)}.json`);
+            urls.push(`data/${encodeURIComponent(id)}.json?t=${Date.now()}`);
             branches.forEach(br => {
-              cdnUrls.push(`https://cdn.jsdelivr.net/gh/${cfg.owner}/${cfg.repo}@${br}/data/${encodeURIComponent(id)}.json`);
-              rawUrls.push(`https://raw.githubusercontent.com/${cfg.owner}/${cfg.repo}/${br}/data/${encodeURIComponent(id)}.json`);
+              if (br !== br0) urls.push(`https://fastly.jsdelivr.net/gh/${cfg.owner}/${cfg.repo}@${br}/data/${encodeURIComponent(id)}.json`);
+              urls.push(`https://raw.githubusercontent.com/${cfg.owner}/${cfg.repo}/${br}/data/${encodeURIComponent(id)}.json`);
             });
-            urls.unshift(...cdnUrls);
-            urls.push(...rawUrls);
+          } else {
+            urls.push(`data/${encodeURIComponent(id)}.json?t=${Date.now()}`);
           }
           for (const u of urls) {
             try {
-              const r = await fetch(u);
+              const ctl = new AbortController();
+              const tm = setTimeout(() => ctl.abort(), 5500);
+              const r = await fetch(u, { signal: ctl.signal });
+              clearTimeout(tm);
               if (r.ok) { cachedCloudDoc = await r.json(); break; }
             } catch (e) { }
           }
