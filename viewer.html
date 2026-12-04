@@ -1091,10 +1091,35 @@ window.__CLOUD_CFG__ = { owner: "DJH5257", repo: "spaceqr-3d", branch: "main" };
 
   let cachedCloudDoc = null;
 
-  /* 载入逻辑：支持 离线单文件 / 免费永久云(GitHub Pages + jsDelivr) / 本机与穿透服务 */
+  /* 载入逻辑：支持 单文件内嵌(秒开，含密码加密内嵌) / 永久云 / 局域网 */
   async function loadShare(pwd) {
     if (window.__EMBED_SHARE__) {
-      applyLoaded(window.__EMBED_SHARE__);
+      const emb = window.__EMBED_SHARE__;
+      const exp = emb.expiresAt || (emb.meta && emb.meta.expiresAt) || '';
+      if (exp && new Date(exp).getTime() < Date.now()) {
+        $('#errTitle').textContent = '该分享链接已过期';
+        $('#errDesc').textContent = '请联系设计师重新生成分享二维码。';
+        $('#errOverlay').classList.add('show');
+        return;
+      }
+      if (emb.encrypted) {
+        if (!pwd) {
+          $('#pwdTitle').textContent = (emb.name ? `「${emb.name}」` : '该项目') + '需要访问密码';
+          $('#pwdOverlay').classList.add('show');
+          $('#pwdErr').textContent = '';
+          return;
+        }
+        try {
+          const inner = await decryptCloudPayload(emb, pwd);
+          $('#pwdOverlay').classList.remove('show');
+          applyLoaded(inner);
+        } catch (e) {
+          $('#pwdErr').textContent = '密码不正确，请重试';
+          $('#pwdOverlay').classList.add('show');
+        }
+        return;
+      }
+      applyLoaded(emb);
       return;
     }
     const qs = new URLSearchParams(location.search);
