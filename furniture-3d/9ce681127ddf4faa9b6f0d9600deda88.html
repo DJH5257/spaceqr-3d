@@ -1,0 +1,1546 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta name="furniture-publish" content="d927f053a38a463a97762e3d7a891780">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>立体空间预览 · 家具设计器</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:#eef1f6;color:#16202e;
+  font:13px/1.5 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+#wrap{position:relative;width:100%;height:100%;display:flex;flex-direction:column}
+.topbar{position:relative;z-index:10;background:#ffffffeb;backdrop-filter:blur(8px);
+  border-bottom:1px solid #dde4ee;padding:10px 14px 8px;text-align:center}
+.topbar .title{font-size:15px;font-weight:700;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar .dims{font-size:11.5px;color:#64748b;font-variant-numeric:tabular-nums;margin-top:2px}
+.stage{position:relative;flex:1;min-height:0;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none}
+
+/* 左侧缩放与平移快捷浮钮 */
+.left-fab{position:absolute;left:12px;bottom:52px;display:flex;flex-direction:column;gap:7px;z-index:12}
+.lfab{width:40px;height:40px;border-radius:10px;border:1px solid #dde4ee;background:#fffffff0;
+  box-shadow:0 3px 10px rgba(15,23,42,.08);display:flex;flex-direction:column;align-items:center;
+  justify-content:center;font-size:15px;font-weight:700;color:#334155;cursor:pointer;padding:0;line-height:1}
+.lfab span{font-size:9.5px;font-weight:600;margin-top:1px}
+.lfab[aria-pressed="true"]{background:#2563eb;border-color:#2563eb;color:#fff}
+.lfab:active{transform:scale(.95)}
+
+/* 右侧浮动按钮（复刻智绘图享本地预览布局） */
+.side-fab{position:absolute;right:12px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:12}
+.fab{width:48px;height:48px;border-radius:12px;border:1px solid #dde4ee;background:#fffffff0;
+  box-shadow:0 4px 14px rgba(15,23,42,.1);display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:2px;font-size:10.5px;font-weight:600;color:#334155;cursor:pointer;padding:0}
+.fab:active{transform:scale(.95)}
+.fab.on{background:#2563eb;border-color:#2563eb;color:#fff}
+.fab svg{width:17px;height:17px}
+
+/* 底部工具栏（双排 8 键，复刻专业 3D 展厅） */
+.botbar{position:relative;z-index:12;background:#ffffff;border-top:1px solid #dde4ee;
+  padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));
+  display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.bbtn{height:35px;border:1px solid #d7e0ec;background:#f8fafd;border-radius:9px;
+  font-size:12px;font-weight:600;color:#1e293b;cursor:pointer;padding:0 4px;white-space:nowrap}
+.bbtn.on{background:#e8f0ff;border-color:#2563eb;color:#1d4ed8}
+
+/* 顶部点选板件浮动条 */
+.sel-bar{position:absolute;left:12px;right:12px;top:10px;z-index:15;background:#fffffff7;
+  border:1px solid #cbd5e1;border-radius:12px;padding:8px 10px;box-shadow:0 8px 24px rgba(15,23,42,.12);
+  display:none;align-items:center;gap:8px;backdrop-filter:blur(8px)}
+.sel-bar.show{display:flex}
+.sel-name{font-weight:700;color:#1d4ed8;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.sel-dims{font-size:12.5px;color:#334155;font-family:ui-monospace,Consolas,monospace;white-space:nowrap}
+.sel-hide{height:30px;padding:0 8px;border:1px solid #cbd5e1;background:#fff;border-radius:7px;
+  font-size:12px;font-weight:600;color:#334155;cursor:pointer;white-space:nowrap}
+.sel-hide[aria-pressed="true"]{background:#eff6ff;color:#1d4ed8;border-color:#93c5fd}
+.sel-hide:active{background:#f1f5f9}
+.sel-close{border:none;background:transparent;font-size:17px;color:#64748b;cursor:pointer;padding:0 4px;line-height:1}
+.restore-pill{position:absolute;left:12px;top:12px;z-index:14;display:none;height:30px;padding:0 11px;
+  border:1px solid #93c5fd;background:#eff6ffef;color:#1d4ed8;border-radius:20px;font-size:11.5px;font-weight:700;
+  cursor:pointer;box-shadow:0 4px 12px rgba(37,99,235,.15)}
+.restore-pill.show{display:inline-flex;align-items:center;gap:4px}
+
+/* 弹出面板（柜体切换 / 材质色板 / 效果图 / 项目信息） */
+.sheet-mask{position:fixed;inset:0;background:rgba(15,23,42,.35);z-index:30;display:none;align-items:flex-end;justify-content:center}
+.sheet-mask.open{display:flex}
+.sheet{width:100%;max-width:520px;max-height:70vh;background:#fff;border-radius:16px 16px 0 0;
+  padding:14px 16px 20px;overflow-y:auto;box-shadow:0 -8px 30px rgba(15,23,42,.18)}
+.sheet h4{margin:0 0 12px;font-size:14px;display:flex;align-items:center;justify-content:space-between}
+.sheet .close{border:none;background:#f1f5f9;width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:16px;color:#64748b}
+.obj-item{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid #e2e8f0;
+  border-radius:10px;margin-bottom:8px;cursor:pointer}
+.obj-item.on{border-color:#2563eb;background:#eff6ff;color:#1d4ed8}
+.obj-item .sub{font-size:11px;color:#64748b}
+.swatches{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.sw{border:2px solid #e2e8f0;border-radius:11px;padding:10px 8px;display:flex;flex-direction:column;
+  align-items:center;gap:6px;cursor:pointer;background:#fff}
+.sw.on{border-color:#2563eb;background:#eff6ff}
+.sw .dot{width:38px;height:38px;border-radius:8px;border:1px solid rgba(15,23,42,.12)}
+.sw span{font-size:11.5px;font-weight:600}
+.gallery{display:grid;gap:10px}
+.gallery img{width:100%;border-radius:10px;border:1px solid #e2e8f0}
+
+/* 密码验证 / 状态遮罩 */
+.overlay{position:fixed;inset:0;background:#f4f7fb;z-index:50;display:none;align-items:center;justify-content:center;padding:20px}
+.overlay.show{display:flex}
+.card{width:100%;max-width:340px;background:#fff;border:1px solid #dde4ee;border-radius:16px;
+  padding:24px 20px;box-shadow:0 12px 32px rgba(15,23,42,.08);text-align:center}
+.card h3{margin:0 0 6px;font-size:17px}
+.card p{margin:0 0 16px;font-size:12.5px;color:#64748b}
+.card input{width:100%;height:40px;border:1px solid #cbd5e1;border-radius:10px;padding:0 12px;font-size:14px;margin-bottom:12px}
+.card button{width:100%;height:40px;border:none;border-radius:10px;background:#2563eb;color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+.card .err{color:#dc2626;font-size:12px;margin-top:8px;min-height:18px}
+.tip-float{position:absolute;left:58px;right:66px;bottom:15px;text-align:center;color:#49566b;
+  font-size:11px;z-index:10;pointer-events:none}
+@media(max-width:350px){.sel-bar{gap:5px;padding:6px}.sel-hide{padding:0 5px}.sel-dims{font-size:11px}}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div class="topbar">
+    <div class="title" id="vTitle">加载立体空间中…</div>
+    <div class="dims" id="vDims">—</div>
+  </div>
+  <div class="stage">
+    <canvas id="cvSpace"></canvas>
+    <div class="sel-bar" id="selBar" role="group" aria-label="选中板件">
+      <span class="sel-name" id="selName">—</span>
+      <span class="sel-dims" id="selDims" aria-live="polite">—</span>
+      <button class="sel-hide" id="selXray" aria-pressed="false">单板透明</button>
+      <button class="sel-hide" id="selHide">隐藏</button>
+      <button class="sel-close" id="selClose" aria-label="取消选中" title="取消选中">×</button>
+    </div>
+    <button class="restore-pill" id="btnRestoreHidden">↺ 恢复隐藏板件</button>
+    <div class="left-fab">
+      <button class="lfab" id="fabZoomIn" aria-label="放大" title="放大">＋</button>
+      <button class="lfab" id="fabZoomOut" aria-label="缩小" title="缩小">－</button>
+      <button class="lfab" id="fabPan" aria-pressed="false" title="切换左右上下平移模式">✥<span>平移</span></button>
+      <button class="lfab" id="fabXray" aria-pressed="false" title="全景透明透视">◫<span>透视</span></button>
+    </div>
+    <div class="tip-float">点板件查尺寸 · 双指缩放和平移</div>
+    <div class="side-fab">
+      <button class="fab" id="fabReset" title="回正">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+        回正
+      </button>
+      <button class="fab" id="fabSpin" title="自动旋转">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 9 9"/></svg>
+        旋转
+      </button>
+      <button class="fab" id="fabMore" title="项目信息与效果图">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
+        更多
+      </button>
+    </div>
+  </div>
+  <div class="botbar">
+    <button class="bbtn" id="btnSwitchObj">切换柜体</button>
+    <button class="bbtn" id="btnDims">标注图纸</button>
+    <button class="bbtn" id="btnMat">材质颜色</button>
+    <button class="bbtn" id="btnOutline">轮廓：黑</button>
+    <button class="bbtn" id="btnHideDoors">隐藏门板</button>
+    <button class="bbtn" id="btnOpenDoors">打开门抽</button>
+    <button class="bbtn" id="btnLights">打开灯光</button>
+    <button class="bbtn" id="btnSpaceDims">空间标注</button>
+  </div>
+</div>
+
+<div class="sheet-mask" id="sheetMask">
+  <div class="sheet">
+    <h4><span id="sheetTitle">选项</span><button class="close" id="sheetClose">×</button></h4>
+    <div id="sheetBody"></div>
+  </div>
+</div>
+
+<div class="overlay" id="pwdOverlay">
+  <div class="card">
+    <h3 id="pwdTitle">该项目已加密分享</h3>
+    <p>请输入访问密码查看 3D 立体空间</p>
+    <input type="password" id="pwdInput" placeholder="输入访问密码">
+    <button id="pwdSubmit">进入预览</button>
+    <div class="err" id="pwdErr"></div>
+  </div>
+</div>
+
+<div class="overlay" id="errOverlay">
+  <div class="card">
+    <h3 id="errTitle">无法打开分享</h3>
+    <p id="errDesc">请确认手机和电脑连接在同一个 Wi-Fi，且电脑端软件正在运行。</p>
+  </div>
+</div>
+
+<script>window.__EMBED_SHARE__={"meta":{"name":"家具设计器公网验收柜","createdAt":"2026-12-05T03:00:34.5950780Z","expiresAt":"2027-12-05T03:00:34.5950780Z","hasPassword":false},"scene":{"version":1,"source":"watch-folder","name":"家具设计器公网验收柜","createdAt":"2026-12-05T01:29:37.119Z","dims":{"W":1076,"D":330,"H":730},"paletteId":"oak","objects":[{"id":"cab_0","name":"202612051008120092","space":"导入3D","dims":{"W":1076,"H":730,"D":330},"bounds":{"x0":0,"x1":1076,"y0":0,"y1":730,"z0":0,"z1":330},"boxes":[{"x0":0,"x1":18,"y0":0,"y1":730,"z0":0,"z1":330,"mat":"cab","role":"panel","name":"左侧板"},{"x0":672,"x1":690,"y0":0,"y1":730,"z0":0,"z1":330,"mat":"cab","role":"panel","name":"右侧板"},{"x0":18,"x1":672,"y0":712,"y1":730,"z0":0,"z1":330,"mat":"cab","role":"panel","name":"顶板"},{"x0":18,"x1":672,"y0":0,"y1":18,"z0":0,"z1":330,"mat":"cab","role":"panel","name":"底板"},{"x0":18,"x1":672,"y0":18,"y1":712,"z0":0,"z1":9,"mat":"cab","role":"panel","name":"背板"},{"x0":18,"x1":672,"y0":243,"y1":261,"z0":9,"z1":322,"mat":"cab","role":"panel","name":"1# 层板"},{"x0":18,"x1":672,"y0":487,"y1":505,"z0":9,"z1":322,"mat":"cab","role":"panel","name":"2# 层板"},{"x0":778,"x1":1076,"y0":60,"y1":660,"z0":312,"z1":330,"mat":"door","role":"door","name":"9# 门板"}],"meshes":[]}],"images":[]}};</script>
+<script>
+/* ============================================================
+   space3d.js —— 3D 立体空间渲染与交互引擎（桌面端 + 手机扫码共用）
+   · 实体面与轮廓共用深度测试，Canvas 绘制透视底图、标注及兼容模式
+   · 完整交互：
+     1) 点击任意板件/模块 → 红色高亮 + 返回名称与精确尺寸(L*W*T) + 单独隐藏/恢复
+     2) 隐藏门板 / 打开门抽(平开门旋转+抽屉拉出动画) / 打开灯光(柜内暖色灯带) / 空间标注
+     3) 切换柜体 / 标注图纸 / 6种材质色号 / 轮廓线切换(黑/浅/无/线框) / 回正 / 自动旋转
+   ============================================================ */
+const Space3D = (() => {
+
+  const PALETTES = [
+    { id: 'oak',    name: '原木暖橡', swatch: '#d8b48a', cab: '#d9be9c', door: '#e7d2b5', top: '#f1eee8', kick: '#9d8265', mirror: '#bfe0f5', fabric: '#cfc9be', metal: '#5a6470' },
+    { id: 'white',  name: '珐琅极简白', swatch: '#f1f5f9', cab: '#dde5ef', door: '#f5f8fc', top: '#d2dbe6', kick: '#b4c0cf', mirror: '#bce2f7', fabric: '#d7dce3', metal: '#64748b' },
+    { id: 'walnut', name: '胡桃深木', swatch: '#7c5539', cab: '#8b6244', door: '#9e7251', top: '#e9e4dc', kick: '#5d3e28', mirror: '#b4d7eb', fabric: '#a89f94', metal: '#3e444c' },
+    { id: 'grey',   name: '意式雅灰', swatch: '#8b95a5', cab: '#9ba4b2', door: '#bcc4d0', top: '#e2e6ec', kick: '#6b7280', mirror: '#b8dcf0', fabric: '#9aa0a8', metal: '#374151' },
+    { id: 'cream',  name: '奶油暖白', swatch: '#efe6d8', cab: '#e8dfd1', door: '#f6f0e6', top: '#dfd6c8', kick: '#c5b8a5', mirror: '#c4e4f5', fabric: '#e5ddd0', metal: '#78716c' },
+    { id: 'dark',   name: '曜石哑黑', swatch: '#334155', cab: '#3b4252', door: '#4c566a', top: '#cbd5e1', kick: '#1e293b', mirror: '#93c5fd', fabric: '#525b6c', metal: '#1e293b' }
+  ];
+
+  const OUTLINE_MODES = [
+    { id: 'black', label: '轮廓：黑', stroke: '#1e293b', width: 0.95, wire: false },
+    { id: 'soft',  label: '轮廓：浅', stroke: 'rgba(71,85,105,0.42)', width: 0.7, wire: false },
+    { id: 'none',  label: '轮廓：无', stroke: null, width: 0, wire: false },
+    { id: 'wire',  label: '线框模式', stroke: '#1d4ed8', width: 0.9, wire: true }
+  ];
+
+  const FACE_LIGHT = { top: 1.12, front: 1.0, left: 0.90, right: 0.80, back: 0.72, bottom: 0.62 };
+  const HOME_YAW = -26 * Math.PI / 180;
+  const HOME_PITCH = 18 * Math.PI / 180;
+
+  function shadeHex(hex, f, warmBoost, alpha) {
+    if (!hex || hex[0] !== '#') return alpha != null ? `rgba(200,208,218,${alpha})` : 'rgb(200,208,218)';
+    const n = parseInt(hex.slice(1), 16);
+    let r = ((n >> 16) & 255) * f;
+    let g = ((n >> 8) & 255) * f;
+    let b = (n & 255) * f;
+    if (warmBoost) {
+      r += 24 * warmBoost;
+      g += 16 * warmBoost;
+      b -= 4 * warmBoost;
+    }
+    const R = Math.max(0, Math.min(255, Math.round(r)));
+    const G = Math.max(0, Math.min(255, Math.round(g)));
+    const B = Math.max(0, Math.min(255, Math.round(b)));
+    return alpha != null ? `rgba(${R},${G},${B},${alpha})` : `rgb(${R},${G},${B})`;
+  }
+
+  function partDimensions(b) {
+    const sizes = [b.x1 - b.x0, b.z1 - b.z0, b.y1 - b.y0];
+    const thin = sizes.indexOf(Math.min(...sizes));
+    const face = sizes.filter((_, i) => i !== thin);
+    return [...face, sizes[thin]].map(v => Math.round(v * 10) / 10).join(' × ');
+  }
+
+  function guessPartRole(b, objName, idx) {
+    if (b.role) return b.role;
+    const nm = String(b.name || '').toLowerCase();
+    if (/抽屉|drawer/.test(nm)) return 'drawer';
+    if (/门|door|镜/.test(nm) || b.mat === 'door' || b.mat === 'mirror') return 'door';
+    if (/拉手|handle/.test(nm) || b.mat === 'metal') return 'handle';
+    if (/台面|top/.test(nm) || b.mat === 'top') return 'top';
+    if (/踢脚|kick/.test(nm) || b.mat === 'kick') return 'kick';
+    if (/层板|shelf/.test(nm)) return 'shelf';
+    return 'panel';
+  }
+
+  function guessPartName(b, objName, idx) {
+    if (b.name) return b.name;
+    const r = guessPartRole(b, objName, idx);
+    const map = { door: '门板', drawer: '抽屉面板', handle: '拉手', top: '台面', kick: '踢脚板', shelf: '层板', panel: '柜体板' };
+    return `${objName || '柜体'} · ${map[r] || '板件'}#${idx + 1}`;
+  }
+
+  /* 透视投影后按像素插值 1/w，比较点击处的实际前后顺序。 */
+  function depthAt(x, y, pts) {
+    const a = pts[0];
+    for (let i = 1; i + 1 < pts.length; i++) {
+      const b = pts[i], c = pts[i + 1];
+      const det = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+      if (Math.abs(det) < 1e-8) continue;
+      const u = ((x - a.x) * (c.y - a.y) - (y - a.y) * (c.x - a.x)) / det;
+      const v = ((b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x)) / det;
+      if (u >= -1e-8 && v >= -1e-8 && u + v <= 1 + 1e-8) return a.q + u * (b.q - a.q) + v * (c.q - a.q);
+    }
+    return 0;
+  }
+
+  /* 原来的 Canvas 仍负责文字和透明面。实体单独光栅化，避免长侧板与门板互相切掉一半。 */
+  function createDepthLayer() {
+    const surface = document.createElement('canvas');
+    const gl = surface.getContext('webgl', { depth: true, antialias: true });
+    if (!gl) return null;
+
+    function compile(type, source) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return shader;
+      gl.deleteShader(shader);
+      return null;
+    }
+    const vertex = compile(gl.VERTEX_SHADER, `
+      attribute vec3 aPoint;
+      attribute vec4 aColor;
+      varying lowp vec4 color;
+      void main() { gl_Position = vec4(aPoint, 1.0); color = aColor; }
+    `);
+    const fragment = compile(gl.FRAGMENT_SHADER, `
+      varying lowp vec4 color;
+      void main() { gl_FragColor = color; }
+    `);
+    const program = gl.createProgram();
+    if (vertex) gl.attachShader(program, vertex);
+    if (fragment) gl.attachShader(program, fragment);
+    gl.linkProgram(program);
+    if (vertex) gl.deleteShader(vertex);
+    if (fragment) gl.deleteShader(fragment);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      gl.deleteProgram(program);
+      return null;
+    }
+    const buffer = gl.createBuffer();
+    const point = gl.getAttribLocation(program, 'aPoint');
+    const color = gl.getAttribLocation(program, 'aColor');
+    const colorCache = new Map();
+
+    function rgba(css) {
+      if (!colorCache.has(css)) {
+        let values;
+        if (css[0] === '#') {
+          const n = parseInt(css.slice(1), 16);
+          values = [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255, 1];
+        } else {
+          const [r, g, b, a = 1] = css.slice(css.indexOf('(') + 1, -1).split(',').map(Number);
+          values = [r / 255, g / 255, b / 255, a];
+        }
+        if (colorCache.size >= 2048) colorCache.clear();
+        colorCache.set(css, values);
+      }
+      return colorCache.get(css);
+    }
+
+    return {
+      paint(ctx, canvas, w, h, faces, edges, focus, wire) {
+        if (gl.isContextLost() || !gl.isProgram(program)) return false;
+        if (surface.width !== canvas.width) surface.width = canvas.width;
+        if (surface.height !== canvas.height) surface.height = canvas.height;
+        gl.viewport(0, 0, surface.width, surface.height);
+        gl.clearColor(0, 0, 0, 0);
+        gl.depthMask(true);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.useProgram(program);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        gl.enableVertexAttribArray(point);
+        gl.enableVertexAttribArray(color);
+        gl.vertexAttribPointer(point, 3, gl.FLOAT, false, 28, 0);
+        gl.vertexAttribPointer(color, 4, gl.FLOAT, false, 28, 12);
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthFunc(gl.LEQUAL);
+        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        const data = [];
+        function push(p, rgb, dx = 0, dy = 0, bias = 0) {
+          data.push(2 * (p.x + dx) / w - 1, 1 - 2 * (p.y + dy) / h, 1 - 0.5 * p.q - bias, ...rgb);
+        }
+        function drawFaces(list, translucent) {
+          if (wire) return;
+          for (const f of list) {
+            const rgb = rgba(f.fill);
+            for (let i = 1; i + 1 < f.pts.length; i++) {
+              push(f.pts[0], rgb);
+              push(f.pts[i], rgb);
+              push(f.pts[i + 1], rgb);
+            }
+          }
+          if (!data.length) return;
+          gl.depthMask(!translucent);
+          if (translucent) gl.enable(gl.BLEND);
+          else gl.disable(gl.BLEND);
+          gl.enable(gl.POLYGON_OFFSET_FILL);
+          gl.polygonOffset(0, 2);
+          flush();
+          gl.disable(gl.POLYGON_OFFSET_FILL);
+        }
+        function drawEdges(list) {
+          for (const e of list) {
+            const length = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y);
+            if (length < 0.01) continue;
+            const dx = (e.a.y - e.b.y) * e.width / (2 * length);
+            const dy = (e.b.x - e.a.x) * e.width / (2 * length);
+            const rgb = rgba(e.stroke), bias = 0.00014;
+            push(e.a, rgb, dx, dy, bias); push(e.a, rgb, -dx, -dy, bias); push(e.b, rgb, dx, dy, bias);
+            push(e.b, rgb, dx, dy, bias); push(e.a, rgb, -dx, -dy, bias); push(e.b, rgb, -dx, -dy, bias);
+          }
+          if (!data.length) return;
+          gl.enable(gl.BLEND);
+          gl.depthMask(false);
+          flush();
+        }
+        function flush() {
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STREAM_DRAW);
+          gl.drawArrays(gl.TRIANGLES, 0, data.length / 7);
+          data.length = 0;
+        }
+        const solid = faces.filter(f => !f.translucent);
+        const transparent = faces.filter(f => f.translucent).sort((a, b) => a.d - b.d);
+        if (focus) {
+          drawFaces(transparent, true);
+          drawEdges(edges.filter(e => e.translucent));
+          drawFaces(solid, false);
+          drawEdges(edges.filter(e => !e.translucent));
+        } else {
+          drawFaces(solid, false);
+          drawEdges(edges.filter(e => !e.translucent));
+          drawFaces(transparent, true);
+          drawEdges(edges.filter(e => e.translucent));
+        }
+        ctx.drawImage(surface, 0, 0, w, h);
+        return true;
+      },
+      dispose() {
+        gl.deleteBuffer(buffer);
+        gl.deleteProgram(program);
+        const loseContext = gl.getExtension('WEBGL_lose_context');
+        if (loseContext) loseContext.loseContext();
+      }
+    };
+  }
+
+  /* ---------------- 兼容旧版家具设计器单件转盒体 ---------------- */
+  function buildItemBoxes(p) {
+    if (!p) return { boxes: [], size: { W: 1000, H: 800, D: 600 } };
+    const W = +p.W || 1000, H = +p.H || 800, D = +p.D || 600;
+    const t = +p.panelT || 18, kick = p.hasKick ? (+p.kickH || 100) : 0, top = p.hasTop ? (+p.topT || 20) : 0;
+    const y0 = kick, y1 = Math.max(y0 + 120, H - top), boxD = Math.max(80, D - 20);
+    const out = [
+      { x0: 0, x1: t, y0, y1, z0: 0, z1: boxD, mat: 'cab', role: 'panel', name: '左侧板' },
+      { x0: W - t, x1: W, y0, y1, z0: 0, z1: boxD, mat: 'cab', role: 'panel', name: '右侧板' },
+      { x0: t, x1: W - t, y0, y1: y0 + t, z0: 0, z1: boxD, mat: 'cab', role: 'panel', name: '底板' },
+      { x0: t, x1: W - t, y0: y1 - t, y1, z0: 0, z1: boxD, mat: 'cab', role: 'panel', name: '顶板' },
+      { x0: t, x1: W - t, y0: y0 + t, y1: y1 - t, z0: 0, z1: 9, mat: 'cab', role: 'panel', name: '背板' },
+      { x0: t, x1: W - t, y0: (y0 + y1) / 2 - t / 2, y1: (y0 + y1) / 2 + t / 2, z0: 9, z1: boxD - 15, mat: 'cab', role: 'shelf', name: '活动层板' },
+      { x0: 2, x1: W / 2 - 2, y0: y0 + 2, y1: y1 - 2, z0: boxD, z1: D, mat: 'door', role: 'door', hinge: 'left', name: '左门板' },
+      { x0: W / 2 + 2, x1: W - 2, y0: y0 + 2, y1: y1 - 2, z0: boxD, z1: D, mat: 'door', role: 'door', hinge: 'right', name: '右门板' }
+    ];
+    if (kick > 0) out.push({ x0: 30, x1: W - 30, y0: 0, y1: kick, z0: 0, z1: boxD - 40, mat: 'kick', role: 'kick', name: '踢脚板' });
+    if (top > 0) out.push({ x0: -15, x1: W + 15, y0: y1, y1: H, z0: 0, z1: D + 15, mat: 'top', role: 'top', name: '台面' });
+    return { boxes: out, size: { W, H, D } };
+  }
+
+  function buildSceneFromDesigner(opts) {
+    const o = opts || {};
+    const schemeItems = (o.items && o.items.length) ? o.items : (o.single ? [{ id: 'cur', space: '当前设计', p: o.single }] : []);
+    const gap = 360;
+    let curX = 0, maxH = 0, maxD = 0;
+    const objects = schemeItems.map((it, idx) => {
+      const p = it.p || it;
+      const built = buildItemBoxes(p);
+      const boxes = built.boxes.map(b => Object.assign({}, b, { x0: b.x0 + curX, x1: b.x1 + curX }));
+      const W = built.size.W, H = built.size.H, D = built.size.D;
+      const obj = {
+        id: it.id || ('obj_' + idx), name: p.name || ('柜体 ' + (idx + 1)), space: it.space || '空间',
+        dims: { W: Math.round(W), H: Math.round(H), D: Math.round(D) },
+        bounds: { x0: curX, x1: curX + W, y0: 0, y1: H, z0: 0, z1: D },
+        boxes
+      };
+      curX += W + gap; maxH = Math.max(maxH, H); maxD = Math.max(maxD, D);
+      return obj;
+    });
+    return {
+      version: 1, source: o.source || 'furniture-studio', name: o.name || '全屋定制方案',
+      createdAt: new Date().toISOString(),
+      dims: { W: Math.round(Math.max(100, curX - (objects.length ? gap : 0))), D: Math.round(maxD), H: Math.round(maxH) },
+      paletteId: o.paletteId || 'oak', objects, images: o.images || []
+    };
+  }
+
+  /* ---------------- 3D 立体空间查看器实例 ---------------- */
+  function createViewer(canvas, options) {
+    const opts = options || {};
+    const ctx = canvas.getContext('2d');
+
+    let scene = null;
+    let cssW = 600, cssH = 420;
+    let yaw = HOME_YAW, pitch = HOME_PITCH;
+    let zoom = 1.0;
+    let panX = 0, panY = 0;
+    let viewBounds = null;
+    let depthLayer;
+
+    let selectedObjId = 'all';
+    let showDims = !!opts.showDims;       // 标注图纸（总外廓尺寸）
+    let showSpaceDims = false;            // 空间标注（各柜体独立净尺寸）
+    let hideDoors = false;                // 隐藏门板
+    let doorsOpen = false;                // 打开门抽开关
+    let openProgress = 0;                 // 0..1 门抽打开动画进度
+    let openRaf = 0;
+    let lightsOn = false;                 // 打开灯光（柜内 LED 灯带）
+    let xrayMode = false;                 // 手动透明透视模式（选中单板时也会自动半透明其余板件）
+    let interactMode = 'orbit';           // 'orbit' 旋转 | 'pan' 左右上下平移
+    const showGrid = !!opts.showGrid;
+    let paletteIdx = 0;
+    let outlineIdx = 0;
+    let autoSpin = false;
+    let spinRaf = 0;
+
+    /* 点选模块状态 */
+    let selectedPartKey = null;           // 当前选中标红的模块 key
+    let selectedPartInfo = null;
+    let selectedPartTransparent = false;
+    const hiddenPartKeys = new Set();     // 被用户单独隐藏的模块集合
+    const meshDimensions = new WeakMap();
+    let lastHitFaces = [];
+    const onSelectCb = typeof opts.onSelectPart === 'function' ? opts.onSelectPart : null;
+
+    function notifySelection() {
+      if (onSelectCb) onSelectCb(selectedPartInfo, hiddenPartKeys.size, selectedPartTransparent);
+    }
+
+    function resize() {
+      const r = canvas.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      cssW = r.width;
+      cssH = r.height;
+      const w = Math.round(cssW * dpr), h = Math.round(cssH * dpr);
+      if (canvas.width !== w) canvas.width = w;
+      if (canvas.height !== h) canvas.height = h;
+    }
+
+    function setScene(sc) {
+      scene = sc || null;
+      selectedObjId = 'all';
+      selectedPartKey = null;
+      selectedPartInfo = null;
+      selectedPartTransparent = false;
+      hiddenPartKeys.clear();
+      paletteIdx = Math.max(0, PALETTES.findIndex(x => scene && x.id === scene.paletteId));
+      updateCursor();
+      notifySelection();
+      resetView();
+    }
+
+    function resetView() {
+      const is2D = !!(scene && scene.is2D);
+      yaw = is2D ? 0 : HOME_YAW;
+      pitch = is2D ? 0 : HOME_PITCH;
+      zoom = 1;
+      panX = 0;
+      panY = 0;
+      viewBounds = computeBounds(getActiveObjects());
+      resize();
+      render();
+    }
+
+    function getActiveObjects() {
+      if (!scene || !scene.objects || !scene.objects.length) return [];
+      if (selectedObjId === 'all') return scene.objects;
+      const found = scene.objects.filter(o => o.id === selectedObjId);
+      return found.length ? found : scene.objects;
+    }
+
+    function computeBounds(objs) {
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      const touch = (x, y, z) => {
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (y < y0) y0 = y; if (y > y1) y1 = y;
+        if (z < z0) z0 = z; if (z > z1) z1 = z;
+      };
+      objs.forEach(o => {
+        (o.boxes || []).forEach(b => { touch(b.x0, b.y0, b.z0); touch(b.x1, b.y1, b.z1); });
+        (o.meshes || []).forEach(m => {
+          const v = m.verts || [];
+          for (let i = 0; i < v.length; i += 3) touch(v[i], v[i + 1], v[i + 2]);
+        });
+        (o.lines || []).forEach(l => { touch(l.x1, l.y1, l.z1 || 0); touch(l.x2, l.y2, l.z2 || 0); });
+      });
+      if (!isFinite(x0)) return { x0: 0, x1: 1000, y0: 0, y1: 1000, z0: 0, z1: 600 };
+      return { x0, x1, y0, y1, z0, z1 };
+    }
+
+    /* 计算盒体在门抽打开动画下的 8 个世界顶点 */
+    function boxWorldCorners(b, role, objBounds) {
+      let x0 = b.x0, x1 = b.x1, y0 = b.y0, y1 = b.y1, z0 = b.z0, z1 = b.z1;
+      const pts = [
+        [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0],
+        [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]
+      ];
+      if (openProgress <= 0.001) return pts;
+
+      if (role === 'drawer' || role === 'drawerBox' || (role === 'handle' && b.attach === 'drawer')) {
+        const pull = (b.pullZ || 240) * openProgress;
+        for (let i = 0; i < 8; i++) pts[i][2] += pull;
+        return pts;
+      }
+
+      if (role === 'door' || (role === 'handle' && b.hinge)) {
+        const midObj = objBounds ? (objBounds.x0 + objBounds.x1) / 2 : (x0 + x1) / 2;
+        const hingeSide = b.hinge || (((x0 + x1) / 2 <= midObj) ? 'left' : 'right');
+        const hx = (b.hingeX != null) ? b.hingeX : (hingeSide === 'left' ? x0 : x1);
+        const hz = (b.hingeZ != null) ? b.hingeZ : z0;
+        const ang = (hingeSide === 'left' ? -1 : 1) * (68 * Math.PI / 180) * openProgress;
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        for (let i = 0; i < 8; i++) {
+          const rx = pts[i][0] - hx;
+          const rz = pts[i][2] - hz;
+          pts[i][0] = hx + rx * ca - rz * sa;
+          pts[i][2] = hz + rx * sa + rz * ca;
+        }
+      }
+      return pts;
+    }
+
+    function render() {
+      ctx.setTransform(canvas.width / cssW, 0, 0, canvas.height / cssH, 0, 0);
+
+      /* 背景：开灯模式时略微压暗环境背景，凸显柜内暖色灯带氛围 */
+      const bg = ctx.createLinearGradient(0, 0, 0, cssH);
+      if (lightsOn) {
+        bg.addColorStop(0, '#dde3ec');
+        bg.addColorStop(1, '#cfd7e3');
+      } else {
+        bg.addColorStop(0, '#f3f5f8');
+        bg.addColorStop(1, '#e7ecf3');
+      }
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, cssW, cssH);
+
+      lastHitFaces = [];
+      const objs = getActiveObjects();
+      if (!objs.length) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '500 13px system-ui,"Microsoft YaHei",sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('暂无 3D 模型数据', cssW / 2, cssH / 2);
+        return;
+      }
+
+      const bb = viewBounds || computeBounds(objs);
+      const cx = (bb.x0 + bb.x1) / 2;
+      const cy = (bb.y0 + bb.y1) / 2;
+      const cz = (bb.z0 + bb.z1) / 2;
+      const spanW = Math.max(1, bb.x1 - bb.x0);
+      const spanH = Math.max(1, bb.y1 - bb.y0);
+      const spanD = Math.max(1, bb.z1 - bb.z0);
+      const diag = Math.hypot(spanW, spanH, spanD);
+
+      const camDist = diag * 2.8;
+      const makeProjection = (azimuth, elevation) => {
+        const cyaw = Math.cos(azimuth), syaw = Math.sin(azimuth);
+        const cpitch = Math.cos(elevation), spitch = Math.sin(elevation);
+        return (x, y, z) => {
+          const dx = x - cx, dy = y - cy, dz = z - cz;
+          const rx = dx * cyaw - dz * syaw;
+          const rz = dx * syaw + dz * cyaw;
+          const ry = dy * cpitch - rz * spitch;
+          const d = dy * spitch + rz * cpitch;
+          const q = camDist / Math.max(camDist * 0.38, camDist - d);
+          return { x: rx * q, y: -ry * q, d, q };
+        };
+      };
+      const home = scene.is2D ? makeProjection(0, 0) : makeProjection(HOME_YAW, HOME_PITCH);
+      const extents = [];
+      for (const x of [bb.x0, bb.x1]) for (const y of [bb.y0, bb.y1]) for (const z of [bb.z0, bb.z1]) extents.push(home(x, y, z));
+      const left = Math.min(...extents.map(p => p.x)), right = Math.max(...extents.map(p => p.x));
+      const top = Math.min(...extents.map(p => p.y)), bottom = Math.max(...extents.map(p => p.y));
+      const sidePad = Math.min(52, cssW * 0.15);
+      const baseScale = Math.min((cssW - 2 * sidePad) / Math.max(1, right - left), cssH * 0.73 / Math.max(1, bottom - top)) * zoom;
+      const projectPoint = makeProjection(yaw, pitch);
+      const proj = (x, y, z) => {
+        const p = projectPoint(x, y, z);
+        p.x = cssW / 2 + panX + (p.x - (left + right) / 2) * baseScale;
+        p.y = cssH / 2 + panY + (p.y - (top + bottom) / 2) * baseScale;
+        return p;
+      };
+
+      /* 地面空间网格（纯 2D 图纸默认隐藏网格，保持白底图纸清晰） */
+      if (showGrid && !(scene && scene.is2D)) {
+        const pad = Math.max(400, diag * 0.22);
+        const gx0 = bb.x0 - pad, gx1 = bb.x1 + pad;
+        const gz0 = bb.z0 - pad, gz1 = bb.z1 + pad;
+        const gy = bb.y0;
+        const step = Math.max(200, Math.pow(10, Math.floor(Math.log10(Math.max(spanW, spanD) / 5))));
+        ctx.strokeStyle = lightsOn ? 'rgba(100,116,139,0.28)' : 'rgba(148,163,184,0.28)';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        for (let x = Math.floor(gx0 / step) * step; x <= gx1; x += step) {
+          const a = proj(x, gy, gz0), b = proj(x, gy, gz1);
+          ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+        }
+        for (let z = Math.floor(gz0 / step) * step; z <= gz1; z += step) {
+          const a = proj(gx0, gy, z), b = proj(gx1, gy, z);
+          ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+        }
+        ctx.stroke();
+      }
+
+      const pal = PALETTES[paletteIdx] || PALETTES[0];
+      const outMode = OUTLINE_MODES[outlineIdx] || OUTLINE_MODES[0];
+      const renderList = [];
+      const edges = [];
+      const ledStrips = [];
+      const focus = !!selectedPartKey && !selectedPartTransparent;
+      const ghostOthers = focus || xrayMode;
+      const synthesizeDrawers = !scene.modelFile && !/^(watch-folder|import-)/.test(scene.source || '');
+
+      function appearance(part, pKey) {
+        const selected = selectedPartKey === pKey;
+        const ghost = ghostOthers && !selected;
+        const translucent = ghost || (selected && selectedPartTransparent);
+        return {
+          translucent,
+          selected,
+          color: selected ? '#c81010' : (ghost ? '#99a4b2' : (part.color || pal[part.mat] || pal.cab)),
+          opacity: translucent ? (selected ? 0.30 : 0.16) : null,
+          stroke: selected ? '#2463e3' : (ghost ? 'rgba(71,85,105,0.4)' : outMode.stroke),
+          width: selected ? 1.8 : (ghost ? 0.8 : outMode.width)
+        };
+      }
+      function addEdge(a, b, style, owner) {
+        if (!a || !b || !style.stroke) return;
+        edges.push({ a, b, d: (a.d + b.d) / 2, stroke: style.stroke, width: style.width, translucent: style.translucent, owner });
+      }
+
+      const boxDefs = [
+        { idx: [4, 5, 6, 7], tone: 'front' },
+        { idx: [0, 3, 2, 1], tone: 'back' },
+        { idx: [0, 4, 7, 3], tone: 'left' },
+        { idx: [1, 2, 6, 5], tone: 'right' },
+        { idx: [3, 7, 6, 2], tone: 'top' },
+        { idx: [0, 1, 5, 4], tone: 'bottom' }
+      ];
+
+      objs.forEach((o, oi) => {
+        const objBounds = o.bounds || computeBounds([o]);
+        const rawBoxes = (o.boxes || []);
+
+        const boxItems = [];
+        const pushBoxItem = (b, bi, pKey, role) => {
+          if (hiddenPartKeys.has(pKey)) return;
+          if (hideDoors && /^(door|drawer|drawerBox|handle)$/.test(role)) return;
+          const wc = boxWorldCorners(b, role, objBounds);
+          boxItems.push({ b, bi, pKey, role, wc });
+        };
+
+        rawBoxes.forEach((b, bi) => {
+          const pKey = `${o.id || oi}:b:${bi}`;
+          const role = guessPartRole(b, o.name, bi);
+          pushBoxItem(b, bi, pKey, role);
+
+          /* 抽屉面板自动补齐完整抽屉盒（底板 + 左/右/后抽帮），拉开时真实立体且每块板都可点击查尺寸 */
+          if (synthesizeDrawers && role === 'drawer' && (b.z1 - b.z0) <= 50 && (b.x1 - b.x0) > 100 && (b.y1 - b.y0) > 80) {
+            const st = 15, bt = 9;
+            const bx0 = b.x0 + 22, bx1 = b.x1 - 22;
+            const by0 = b.y0 + 14, by1 = Math.max(by0 + 55, b.y1 - 24);
+            const cabBackZ = objBounds ? (objBounds.z0 + 36) : Math.max(20, b.z0 - 420);
+            const bd = Math.min(440, Math.max(120, b.z0 - cabBackZ));
+            const bz1 = b.z0, bz0 = b.z0 - bd;
+            const pz = b.pullZ || 240;
+            const bn = String(b.name || '抽屉').replace(/面板$/, '');
+            if (bx1 - bx0 > st * 2 + 20) {
+              pushBoxItem({ x0: bx0 + st, x1: bx1 - st, y0: by0, y1: by0 + bt, z0: bz0 + st, z1: bz1, mat: 'cab', role: 'drawerBox', pullZ: pz, name: bn + '底板' }, bi, pKey + ':bot', 'drawerBox');
+              pushBoxItem({ x0: bx0, x1: bx0 + st, y0: by0, y1: by1, z0: bz0, z1: bz1, mat: 'cab', role: 'drawerBox', pullZ: pz, name: bn + '左抽帮' }, bi, pKey + ':l', 'drawerBox');
+              pushBoxItem({ x0: bx1 - st, x1: bx1, y0: by0, y1: by1, z0: bz0, z1: bz1, mat: 'cab', role: 'drawerBox', pullZ: pz, name: bn + '右抽帮' }, bi, pKey + ':r', 'drawerBox');
+              pushBoxItem({ x0: bx0 + st, x1: bx1 - st, y0: by0, y1: by1, z0: bz0, z1: bz0 + st, mat: 'cab', role: 'drawerBox', pullZ: pz, name: bn + '后抽帮' }, bi, pKey + ':bk', 'drawerBox');
+            }
+          }
+
+          /* 如果开灯且是层板/顶板，在其底面记录一条暖色 LED 灯带 */
+          if (!hiddenPartKeys.has(pKey) && lightsOn && (role === 'shelf' || (role === 'panel' && /顶板|层板/.test(b.name || '')))) {
+            const ly = b.y0 - 2;
+            const lz = b.z0 + (b.z1 - b.z0) * 0.25;
+            ledStrips.push({
+              p1: proj(b.x0 + 14, ly, lz),
+              p2: proj(b.x1 - 14, ly, lz),
+              d: 0
+            });
+          }
+        });
+
+        boxItems.forEach(({ b, bi, pKey, role, wc }) => {
+          const c = wc.map(pt => proj(pt[0], pt[1], pt[2]));
+          const style = appearance(b, pKey);
+          const partMeta = {
+            key: pKey,
+            name: guessPartName(b, o.name, bi),
+            dims: partDimensions(b),
+            objName: o.name || '柜体',
+            role
+          };
+
+          const boxEdges = new Set();
+          for (const df of boxDefs) {
+            const pts = df.idx.map(i => c[i]);
+            const cross = (pts[1].x - pts[0].x) * (pts[2].y - pts[0].y) - (pts[1].y - pts[0].y) * (pts[2].x - pts[0].x);
+            if (!outMode.wire && !style.translucent && cross > 0) continue;
+            const warm = (!style.selected && !style.translucent && lightsOn && (role === 'panel' || role === 'shelf')) ? 0.65 : 0;
+            const face = {
+              pts,
+              d: (pts[0].d + pts[1].d + pts[2].d + pts[3].d) / 4,
+              fill: shadeHex(style.color, FACE_LIGHT[df.tone], warm, style.opacity),
+              translucent: style.translucent,
+              partMeta
+            };
+            renderList.push(face);
+            for (let i = 0; i < df.idx.length; i++) {
+              const a = df.idx[i], b = df.idx[(i + 1) % df.idx.length];
+              const key = Math.min(a, b) * 8 + Math.max(a, b);
+              if (boxEdges.has(key)) continue;
+              boxEdges.add(key);
+              addEdge(c[a], c[b], style, face);
+            }
+          }
+        });
+
+        /* 三角网格（异形/曲面 OBJ / STL / GLB）：不跳过任何三角面，只画特征轮廓边（无内部对角线） */
+        (o.meshes || []).forEach((m, mi) => {
+          const pKey = `${o.id || oi}:m:${mi}`;
+          if (hiddenPartKeys.has(pKey)) return;
+          const mName = m.name || `板件 #${mi + 1}`;
+          const isDoorMesh = /door|门|抽|drawer/i.test(mName);
+          if (hideDoors && isDoorMesh) return;
+
+          const verts = m.verts || [], tris = m.tris || [];
+          const pv = new Array(Math.floor(verts.length / 3));
+          const pullZ = (doorsOpen && isDoorMesh) ? 220 * openProgress : 0;
+          for (let i = 0; i < pv.length; i++) {
+            pv[i] = proj(verts[i * 3], verts[i * 3 + 1], verts[i * 3 + 2] + pullZ);
+          }
+          const style = appearance(m, pKey);
+          if (!meshDimensions.has(m)) meshDimensions.set(m, partDimensions(computeBounds([{ meshes: [m] }])));
+          const partMeta = { key: pKey, name: mName, dims: meshDimensions.get(m), isBounds: true, role: isDoorMesh ? 'door' : 'panel' };
+
+          for (let i = 0; i < tris.length; i += 3) {
+            const a = pv[tris[i]], b = pv[tris[i + 1]], c2 = pv[tris[i + 2]];
+            if (!a || !b || !c2) continue;
+            const i0 = tris[i] * 3, i1 = tris[i + 1] * 3, i2 = tris[i + 2] * 3;
+            const ux = verts[i1] - verts[i0], uy = verts[i1 + 1] - verts[i0 + 1], uz = verts[i1 + 2] - verts[i0 + 2];
+            const vx = verts[i2] - verts[i0], vy = verts[i2 + 1] - verts[i0 + 1], vz = verts[i2 + 2] - verts[i0 + 2];
+            const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+            const nl = Math.hypot(nx, ny, nz) || 1;
+            const light = 0.72 + 0.36 * Math.abs((nx * 0.35 + ny * 0.78 + nz * 0.52) / nl);
+            renderList.push({
+              pts: [a, b, c2],
+              d: (a.d + b.d + c2.d) / 3,
+              fill: shadeHex(style.color, light, lightsOn && !style.selected && !style.translucent ? 0.45 : 0, style.opacity),
+              translucent: style.translucent,
+              partMeta
+            });
+          }
+
+          /* 仅绘制预提取的锐利外轮廓边（隐藏平面内的斜对角三角分割线） */
+          if (m.edges && m.edges.length) {
+            for (let i = 0; i + 1 < m.edges.length; i += 2) addEdge(pv[m.edges[i]], pv[m.edges[i + 1]], style);
+          } else if (outMode.wire) {
+            for (let i = 0; i + 2 < tris.length; i += 3) {
+              const a = pv[tris[i]], b = pv[tris[i + 1]], c = pv[tris[i + 2]];
+              addEdge(a, b, style); addEdge(b, c, style); addEdge(c, a, style);
+            }
+          }
+        });
+      });
+
+      lastHitFaces = renderList;
+      if (depthLayer === undefined && renderList.length) depthLayer = createDepthLayer();
+      if (!depthLayer || !depthLayer.paint(ctx, canvas, cssW, cssH, renderList, edges, focus, outMode.wire)) {
+        const depth = c => c.owner ? c.owner.d + 0.0001 : c.d;
+        const commands = [...renderList, ...edges].sort((a, b) =>
+          (focus ? Number(b.translucent) - Number(a.translucent) : 0) || depth(a) - depth(b));
+        for (const command of commands) {
+          ctx.beginPath();
+          if (command.pts) {
+            if (outMode.wire) continue;
+            const [a, ...rest] = command.pts;
+            ctx.moveTo(a.x, a.y);
+            for (const p of rest) ctx.lineTo(p.x, p.y);
+            ctx.closePath();
+            ctx.fillStyle = command.fill;
+            ctx.fill();
+            if (!command.translucent && rest.length === 2) {
+              ctx.strokeStyle = command.fill;
+              ctx.lineWidth = 0.55;
+              ctx.stroke();
+            }
+          } else {
+            ctx.moveTo(command.a.x, command.a.y);
+            ctx.lineTo(command.b.x, command.b.y);
+            ctx.strokeStyle = command.stroke;
+            ctx.lineWidth = command.width;
+            ctx.stroke();
+          }
+        }
+      }
+
+      /* 柜内暖色 LED 灯带发光效果 */
+      if (lightsOn && ledStrips.length) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ledStrips.forEach(s => {
+          ctx.strokeStyle = 'rgba(255, 226, 145, 0.35)';
+          ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.moveTo(s.p1.x, s.p1.y); ctx.lineTo(s.p2.x, s.p2.y); ctx.stroke();
+          ctx.strokeStyle = 'rgba(255, 245, 200, 0.95)';
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(s.p1.x, s.p1.y); ctx.lineTo(s.p2.x, s.p2.y); ctx.stroke();
+        });
+        ctx.restore();
+      }
+
+      /* 独立 DXF / 3D 线条与文字/尺寸标注 */
+      objs.forEach(o => {
+        if (o.lines && o.lines.length) {
+          o.lines.forEach(l => {
+            const p1 = proj(l.x1, l.y1, l.z1 || 0);
+            const p2 = proj(l.x2, l.y2, l.z2 || 0);
+            ctx.strokeStyle = l.color || '#0f172a';
+            ctx.lineWidth = l.color ? 0.85 : 1.25;
+            ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+          });
+        }
+        if (o.labels && o.labels.length) {
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          o.labels.forEach(lb => {
+            const pt = proj(lb.x, lb.y, lb.z || 0);
+            const px = Math.max(9, Math.min(18, Math.round((lb.size || 80) * baseScale * 0.85)));
+            ctx.font = (lb.isDim ? '600 ' : '700 ') + px + 'px system-ui,"Microsoft YaHei",sans-serif';
+            ctx.fillStyle = lb.color || '#1d4ed8';
+            ctx.fillText(lb.text, pt.x, pt.y);
+          });
+        }
+      });
+
+      /* 1. 标注图纸（整体外廓总尺寸） */
+      if (showDims) {
+        drawDimLine(proj, bb.x0, bb.y0, bb.z1 + 140, bb.x1, bb.y0, bb.z1 + 140, `总宽 ${Math.round(spanW)}`, '#2563eb');
+        drawDimLine(proj, bb.x1 + 140, bb.y0, bb.z0, bb.x1 + 140, bb.y1, bb.z0, `总高 ${Math.round(spanH)}`, '#0f766e');
+        drawDimLine(proj, bb.x0 - 140, bb.y0, bb.z0, bb.x0 - 140, bb.y0, bb.z1, `总深 ${Math.round(spanD)}`, '#b45309');
+      }
+
+      /* 2. 空间标注（每个柜体独立宽高与空间标签） */
+      if (showSpaceDims) {
+        objs.forEach(o => {
+          const ob = o.bounds || computeBounds([o]);
+          const ow = Math.round(ob.x1 - ob.x0), oh = Math.round(ob.y1 - ob.y0), od = Math.round(ob.z1 - ob.z0);
+          drawDimLine(proj, ob.x0, ob.y1 + 60, ob.z1, ob.x1, ob.y1 + 60, ob.z1, `${ow}`, '#2563eb');
+          drawDimLine(proj, ob.x0 - 55, ob.y0, ob.z1, ob.x0 - 55, ob.y1, ob.z1, `${oh}`, '#0f766e');
+          const topPt = proj((ob.x0 + ob.x1) / 2, ob.y1 + 170, (ob.z0 + ob.z1) / 2);
+          const label = `${o.name} · ${ow}×${od}×${oh}`;
+          ctx.font = '600 11px system-ui,"Microsoft YaHei",sans-serif';
+          const tw = ctx.measureText(label).width + 12;
+          ctx.fillStyle = 'rgba(15,23,42,0.82)';
+          roundRect(ctx, topPt.x - tw / 2, topPt.y - 10, tw, 20, 5);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, topPt.x, topPt.y);
+        });
+      }
+    }
+
+    function drawDimLine(proj, x1, y1, z1, x2, y2, z2, text, color) {
+      const a = proj(x1, y1, z1), b = proj(x2, y2, z2);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.arc(a.x, a.y, 2.8, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(b.x, b.y, 2.8, 0, Math.PI * 2); ctx.fill();
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      ctx.font = '700 11px ui-monospace,Consolas,sans-serif';
+      const tw = ctx.measureText(text).width + 10;
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      roundRect(ctx, mx - tw / 2, my - 9, tw, 18, 4);
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, mx, my);
+    }
+
+    function roundRect(c, x, y, w, h, r) {
+      c.beginPath();
+      c.moveTo(x + r, y); c.lineTo(x + w - r, y); c.quadraticCurveTo(x + w, y, x + w, y + r);
+      c.lineTo(x + w, y + h - r); c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      c.lineTo(x + r, y + h); c.quadraticCurveTo(x, y + h, x, y + h - r);
+      c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y);
+      c.closePath();
+    }
+
+    function setSelection(info) {
+      if (!info || selectedPartKey !== info.key) selectedPartTransparent = false;
+      selectedPartInfo = info;
+      selectedPartKey = info ? info.key : null;
+      render();
+      notifySelection();
+    }
+
+    function pickAt(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      let closest = null, nearest = 0;
+      for (const face of lastHitFaces) {
+        const q = depthAt(x, y, face.pts);
+        if (q > 0 && q >= nearest) { closest = face.partMeta; nearest = q; }
+      }
+      if (closest || selectedPartKey) setSelection(closest);
+      return closest;
+    }
+
+    /* 鼠标与触屏共用同一组指针状态，缩放始终以光标或双指中心为锚点。 */
+    const pointers = new Map();
+    let dragMode = null, didDrag = false;
+    const listeners = new AbortController();
+    const listen = (type, callback, options = {}) => canvas.addEventListener(type, callback, { ...options, signal: listeners.signal });
+
+    function zoomAt(factor, clientX, clientY) {
+      const next = Math.max(0.15, Math.min(14, zoom * factor));
+      if (Number.isFinite(clientX) && Number.isFinite(clientY)) {
+        const rect = canvas.getBoundingClientRect();
+        const x = clientX - rect.left - cssW / 2, y = clientY - rect.top - cssH / 2;
+        const ratio = next / zoom;
+        panX = x + (panX - x) * ratio;
+        panY = y + (panY - y) * ratio;
+      }
+      zoom = next;
+      return zoom;
+    }
+
+    function updateCursor() {
+      canvas.style.cursor = pointers.size ? 'grabbing' : (interactMode === 'pan' || (scene && scene.is2D) ? 'grab' : 'default');
+    }
+
+    listen('pointerdown', e => {
+      if (e.button < 0 || e.button > 2 || pointers.size >= 2) return;
+      try { canvas.setPointerCapture(e.pointerId); } catch { }
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button });
+      if (pointers.size === 1) {
+        dragMode = (e.button !== 0 || e.shiftKey || interactMode === 'pan' || (scene && scene.is2D)) ? 'pan' : 'orbit';
+        didDrag = false;
+      } else {
+        didDrag = true;
+      }
+      updateCursor();
+    });
+    listen('pointermove', e => {
+      const p = pointers.get(e.pointerId);
+      if (!p) return;
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      if (pointers.size === 1 && !didDrag && Math.hypot(dx, dy) < 4) return;
+      didDrag = true;
+      if (pointers.size === 2) {
+        const other = Array.from(pointers.values()).find(x => x !== p);
+        const dist = Math.hypot(other.x - p.x, other.y - p.y);
+        const nextDist = Math.hypot(other.x - e.clientX, other.y - e.clientY);
+        if (dist > 1 && nextDist > 1) zoomAt(nextDist / dist, (other.x + p.x) / 2, (other.y + p.y) / 2);
+        panX += dx / 2;
+        panY += dy / 2;
+        dragMode = 'pan';
+      } else if (dragMode === 'orbit') {
+        yaw += dx * 0.008;
+        pitch = Math.max(-1.2, Math.min(1.45, pitch + dy * 0.007));
+      } else {
+        panX += dx;
+        panY += dy;
+      }
+      p.x = e.clientX;
+      p.y = e.clientY;
+      render();
+    });
+    function finishPointer(e) {
+      const p = pointers.get(e.pointerId);
+      if (!p) return;
+      pointers.delete(e.pointerId);
+      updateCursor();
+      if (e.type === 'pointerup' && !didDrag && p.button === 0) pickAt(e.clientX, e.clientY);
+    }
+    listen('pointerup', finishPointer);
+    listen('pointercancel', finishPointer);
+    listen('lostpointercapture', finishPointer);
+    listen('contextmenu', e => e.preventDefault());
+    listen('wheel', e => {
+      e.preventDefault();
+      const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? cssH : 1);
+      zoomAt(Math.exp(-Math.max(-240, Math.min(240, dy)) * 0.0018), e.clientX, e.clientY);
+      render();
+    }, { passive: false });
+
+    const redraw = () => { if (canvas.isConnected) { resize(); render(); } };
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(redraw) : null;
+    if (observer) observer.observe(canvas);
+    window.addEventListener('resize', redraw, { signal: listeners.signal });
+
+    function toggleSpin(on) {
+      autoSpin = (on !== undefined) ? !!on : !autoSpin;
+      cancelAnimationFrame(spinRaf);
+      if (autoSpin) {
+        const step = () => {
+          if (!autoSpin) return;
+          yaw += 0.008;
+          render();
+          spinRaf = requestAnimationFrame(step);
+        };
+        spinRaf = requestAnimationFrame(step);
+      }
+      return autoSpin;
+    }
+
+    function toggleDoorsOpen(on) {
+      doorsOpen = (on !== undefined) ? !!on : !doorsOpen;
+      if (doorsOpen && hideDoors) hideDoors = false;
+      const target = doorsOpen ? 1 : 0;
+      cancelAnimationFrame(openRaf);
+      const step = () => {
+        const diff = target - openProgress;
+        if (Math.abs(diff) < 0.02) {
+          openProgress = target;
+          render();
+          return;
+        }
+        openProgress += diff * 0.22;
+        render();
+        openRaf = requestAnimationFrame(step);
+      };
+      openRaf = requestAnimationFrame(step);
+      return doorsOpen;
+    }
+
+    return {
+      resize,
+      render,
+      setScene,
+      resetView,
+      pickAt,
+      dispose() {
+        listeners.abort();
+        if (observer) observer.disconnect();
+        cancelAnimationFrame(spinRaf);
+        cancelAnimationFrame(openRaf);
+        if (depthLayer) depthLayer.dispose();
+      },
+      setSelectedObj(id) {
+        selectedObjId = id || 'all';
+        selectedPartKey = null;
+        selectedPartInfo = null;
+        selectedPartTransparent = false;
+        notifySelection();
+        resetView();
+      },
+      getSelectedObj() { return selectedObjId; },
+      toggleDims(on) { showDims = (on !== undefined) ? !!on : !showDims; render(); return showDims; },
+      toggleSpaceDims(on) { showSpaceDims = (on !== undefined) ? !!on : !showSpaceDims; render(); return showSpaceDims; },
+      toggleHideDoors(on) {
+        hideDoors = (on !== undefined) ? !!on : !hideDoors;
+        if (hideDoors && selectedPartInfo && /^(door|drawer|drawerBox|handle)$/.test(selectedPartInfo.role)) setSelection(null);
+        else render();
+        return hideDoors;
+      },
+      toggleDoorsOpen,
+      toggleLights(on) { lightsOn = (on !== undefined) ? !!on : !lightsOn; render(); return lightsOn; },
+      toggleXray(on) { xrayMode = (on !== undefined) ? !!on : !xrayMode; render(); return xrayMode; },
+      togglePanMode(on) {
+        interactMode = (on !== undefined) ? (on ? 'pan' : 'orbit') : (interactMode === 'pan' ? 'orbit' : 'pan');
+        updateCursor();
+        return interactMode === 'pan';
+      },
+      zoomBy(factor) { zoomAt(factor || 1.25); render(); return zoom; },
+      panBy(dx, dy) { panX += (dx || 0); panY += (dy || 0); render(); },
+      clearSelection() { setSelection(null); },
+      togglePartTransparency() {
+        if (selectedPartKey) {
+          selectedPartTransparent = !selectedPartTransparent;
+          render();
+          notifySelection();
+        }
+        return selectedPartTransparent;
+      },
+      hideSelectedPart() {
+        if (!selectedPartKey) return 0;
+        hiddenPartKeys.add(selectedPartKey);
+        setSelection(null);
+        return hiddenPartKeys.size;
+      },
+      restoreHiddenParts() {
+        hiddenPartKeys.clear();
+        render();
+        notifySelection();
+      },
+      getHiddenCount() { return hiddenPartKeys.size; },
+      setPalette(idOrIdx) {
+        if (typeof idOrIdx === 'number') paletteIdx = ((idOrIdx % PALETTES.length) + PALETTES.length) % PALETTES.length;
+        else { const i = PALETTES.findIndex(x => x.id === idOrIdx); if (i >= 0) paletteIdx = i; }
+        render();
+        return PALETTES[paletteIdx];
+      },
+      getPalette() { return PALETTES[paletteIdx]; },
+      cycleOutline() { outlineIdx = (outlineIdx + 1) % OUTLINE_MODES.length; render(); return OUTLINE_MODES[outlineIdx]; },
+      getOutline() { return OUTLINE_MODES[outlineIdx]; },
+      toggleSpin,
+      snapshotDataUrl() { render(); return canvas.toDataURL('image/png'); }
+    };
+  }
+
+  return { PALETTES, OUTLINE_MODES, buildItemBoxes, buildSceneFromDesigner, createViewer };
+})();
+
+</script>
+<script>
+window.__CLOUD_CFG__ = null;
+(() => {
+  const $ = s => document.querySelector(s);
+  const viewer = Space3D.createViewer($('#cvSpace'), {
+    onSelectPart(info, hiddenCount, transparent) {
+      const bar = $('#selBar'), rp = $('#btnRestoreHidden');
+      if (info) {
+        const name = $('#selName'), dims = $('#selDims'), xray = $('#selXray');
+        name.textContent = name.title = info.name;
+        dims.textContent = `${info.dims} mm`;
+        dims.title = info.isBounds ? '该板件的外接尺寸' : '板件面尺寸 × 厚度';
+        xray.textContent = transparent ? '恢复实体' : '单板透明';
+        xray.setAttribute('aria-pressed', transparent);
+        bar.classList.add('show');
+        rp.classList.remove('show');
+      } else {
+        bar.classList.remove('show');
+        if (hiddenCount > 0) {
+          rp.textContent = `↺ 恢复已隐藏 (${hiddenCount})`;
+          rp.classList.add('show');
+        } else {
+          rp.classList.remove('show');
+        }
+      }
+    }
+  });
+  let meta = null, scene = null;
+
+  function showSheet(title, html, bindFn) {
+    $('#sheetTitle').textContent = title;
+    $('#sheetBody').innerHTML = html;
+    $('#sheetMask').classList.add('open');
+    if (bindFn) bindFn($('#sheetBody'));
+  }
+  function closeSheet() { $('#sheetMask').classList.remove('open'); }
+  $('#sheetClose').onclick = closeSheet;
+  $('#sheetMask').onclick = e => { if (e.target === $('#sheetMask')) closeSheet(); };
+
+  function fmtDims(d) {
+    if (!d) return '—';
+    return `${Number(d.W || 0).toFixed(2)} * ${Number(d.D || 0).toFixed(2)} * ${Number(d.H || 0).toFixed(2)} mm`;
+  }
+
+  function applyLoaded(payload) {
+    meta = payload.meta || {};
+    scene = payload.scene || payload;
+    $('#vTitle').textContent = meta.name || scene.name || '立体空间';
+    document.title = (meta.name || scene.name || '立体空间') + ' · 3D 预览';
+    $('#vDims').textContent = fmtDims(scene.dims);
+    viewer.setScene(scene);
+    $('#btnOutline').textContent = viewer.getOutline().label;
+  }
+
+  /* 交互绑定 */
+  $('#selHide').onclick = () => viewer.hideSelectedPart();
+  $('#selXray').onclick = () => viewer.togglePartTransparency();
+  $('#selClose').onclick = () => viewer.clearSelection();
+  $('#btnRestoreHidden').onclick = () => viewer.restoreHiddenParts();
+  $('#fabZoomIn').onclick = () => viewer.zoomBy(1.28);
+  $('#fabZoomOut').onclick = () => viewer.zoomBy(1 / 1.28);
+  $('#fabPan').onclick = () => {
+    const on = viewer.togglePanMode();
+    $('#fabPan').setAttribute('aria-pressed', on);
+  };
+  $('#fabXray').onclick = () => {
+    const on = viewer.toggleXray();
+    $('#fabXray').setAttribute('aria-pressed', on);
+  };
+  $('#fabReset').onclick = () => viewer.resetView();
+  $('#fabSpin').onclick = () => {
+    const on = viewer.toggleSpin();
+    $('#fabSpin').classList.toggle('on', on);
+  };
+  $('#btnDims').onclick = () => {
+    const on = viewer.toggleDims();
+    $('#btnDims').classList.toggle('on', on);
+  };
+  $('#btnOutline').onclick = () => {
+    const m = viewer.cycleOutline();
+    $('#btnOutline').textContent = m.label;
+  };
+  $('#btnHideDoors').onclick = () => {
+    const on = viewer.toggleHideDoors();
+    $('#btnHideDoors').classList.toggle('on', on);
+    $('#btnHideDoors').textContent = on ? '显示门板' : '隐藏门板';
+  };
+  $('#btnOpenDoors').onclick = () => {
+    const on = viewer.toggleDoorsOpen();
+    $('#btnOpenDoors').classList.toggle('on', on);
+    $('#btnOpenDoors').textContent = on ? '关闭门抽' : '打开门抽';
+    if (on) { $('#btnHideDoors').classList.remove('on'); $('#btnHideDoors').textContent = '隐藏门板'; }
+  };
+  $('#btnLights').onclick = () => {
+    const on = viewer.toggleLights();
+    $('#btnLights').classList.toggle('on', on);
+    $('#btnLights').textContent = on ? '关闭灯光' : '打开灯光';
+  };
+  $('#btnSpaceDims').onclick = () => {
+    const on = viewer.toggleSpaceDims();
+    $('#btnSpaceDims').classList.toggle('on', on);
+  };
+  $('#btnSwitchObj').onclick = () => {
+    if (!scene || !scene.objects) return;
+    const curId = viewer.getSelectedObj();
+    let h = `<div class="obj-item ${curId === 'all' ? 'on' : ''}" data-oid="all">
+      <div><b>全部柜体（整套空间）</b><div class="sub">${scene.objects.length} 个模型 · ${fmtDims(scene.dims)}</div></div>
+      <span>${curId === 'all' ? '当前' : ''}</span></div>`;
+    scene.objects.forEach((o, i) => {
+      const on = curId === o.id;
+      const dm = o.dims ? fmtDims(o.dims) : '';
+      h += `<div class="obj-item ${on ? 'on' : ''}" data-oid="${esc(o.id)}">
+        <div><b>${i + 1}. ${esc(o.name)}</b><div class="sub">${esc(o.space || '')} ${esc(dm)}</div></div>
+        <span>${on ? '当前' : ''}</span></div>`;
+    });
+    showSheet('切换柜体', h, box => {
+      box.querySelectorAll('[data-oid]').forEach(el => {
+        el.onclick = () => {
+          viewer.setSelectedObj(el.dataset.oid);
+          const sel = el.dataset.oid === 'all' ? null : scene.objects.find(x => x.id === el.dataset.oid);
+          $('#vDims').textContent = sel ? fmtDims(sel.dims) : fmtDims(scene.dims);
+          closeSheet();
+        };
+      });
+    });
+  };
+  $('#btnMat').onclick = () => {
+    const cur = viewer.getPalette().id;
+    const h = '<div class="swatches">' + Space3D.PALETTES.map(p => `
+      <div class="sw ${p.id === cur ? 'on' : ''}" data-pid="${p.id}">
+        <div class="dot" style="background:${p.swatch}"></div>
+        <span>${p.name}</span>
+      </div>`).join('') + '</div>';
+    showSheet('材质颜色', h, box => {
+      box.querySelectorAll('[data-pid]').forEach(el => {
+        el.onclick = () => { viewer.setPalette(el.dataset.pid); closeSheet(); };
+      });
+    });
+  };
+  $('#fabMore').onclick = () => {
+    const imgs = ((scene && scene.images) || []).filter(im => im && /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/i.test(im.dataUrl));
+    let h = `<div style="font-size:12.5px;color:#334155;line-height:1.9;margin-bottom:12px">
+      <div><b>项目名称：</b>${esc((meta && meta.name) || (scene && scene.name) || '—')}</div>
+      <div><b>外形尺寸：</b>${fmtDims(scene && scene.dims)}</div>
+      <div><b>模型数量：</b>${(scene && scene.objects ? scene.objects.length : 0)} 个</div>
+      ${meta && meta.phone ? `<div><b>联系电话：</b>${esc(meta.phone)}</div>` : ''}
+      ${meta && meta.address ? `<div><b>项目地址：</b>${esc(meta.address)}</div>` : ''}
+      <div><b>创建时间：</b>${esc((meta && meta.createdAt) || (scene && scene.createdAt) || '—').slice(0, 16).replace('T', ' ')}</div>
+    </div>`;
+    if (imgs.length) {
+      h += `<div style="font-weight:700;margin:8px 0">渲染效果图（${imgs.length} 张）</div><div class="gallery">` +
+        imgs.map(im => `<img src="${im.dataUrl}" alt="${esc(im.name || '')}">`).join('') + '</div>';
+    }
+    h += `<div style="margin-top:14px;display:flex;gap:8px">
+      <button id="btnDlPkg" style="flex:1;height:36px;border:1px solid #2563eb;background:#eff6ff;color:#1d4ed8;border-radius:9px;font-weight:700;cursor:pointer">下载项目包（.3dqr，可导入另一台电脑）</button>
+    </div>`;
+    showSheet('项目详情', h, box => {
+      const b = box.querySelector('#btnDlPkg');
+      if (b && scene) {
+        b.onclick = () => {
+          const pkg = { format: 'spaceqr3d-package', version: 1, exportedAt: new Date().toISOString(), meta: meta || {}, scene };
+          const blob = new Blob([JSON.stringify(pkg)], { type: 'application/json;charset=utf-8' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `${((meta && meta.name) || scene.name || '3D项目').replace(/[\\/:*?"<>|]/g, '_')}.3dqr`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        };
+      }
+    });
+  };
+
+  function esc(s) {
+    return String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
+
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  async function decryptCloudPayload(doc, password) {
+    const enc = new TextEncoder();
+    const keyMat = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, [doc.v === 2 ? 'deriveBits' : 'deriveKey']);
+    const salt = b64ToBytes(doc.salt), iv = b64ToBytes(doc.iv), cipher = b64ToBytes(doc.ct);
+    let aesKey;
+    if (doc.v === 2) {
+      const key = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: doc.iter, hash: 'SHA-256' }, keyMat, 512));
+      const macKey = await crypto.subtle.importKey('raw', key.subarray(0, 32), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+      const authenticated = new Uint8Array(iv.length + cipher.length);
+      authenticated.set(iv);
+      authenticated.set(cipher, iv.length);
+      if (!await crypto.subtle.verify('HMAC', macKey, b64ToBytes(doc.mac), authenticated)) throw new Error('Invalid encrypted share');
+      aesKey = await crypto.subtle.importKey('raw', key.subarray(32), 'AES-CBC', false, ['decrypt']);
+      key.fill(0);
+    } else {
+      aesKey = await crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt, iterations: doc.iter || 60000, hash: 'SHA-1' }, keyMat,
+        { name: 'AES-CBC', length: 256 }, false, ['decrypt']
+      );
+    }
+    const plainBuf = await crypto.subtle.decrypt(
+      { name: 'AES-CBC', iv }, aesKey, cipher
+    );
+    return JSON.parse(new TextDecoder('utf-8').decode(plainBuf));
+  }
+
+  let cachedCloudDoc = null;
+
+  /* 载入逻辑：支持 单文件内嵌(秒开，含密码加密内嵌) / 永久云 / 局域网 */
+  async function loadShare(pwd) {
+    if (window.__EMBED_SHARE__) {
+      const emb = window.__EMBED_SHARE__;
+      const exp = emb.expiresAt || (emb.meta && emb.meta.expiresAt) || '';
+      if (exp && new Date(exp).getTime() < Date.now()) {
+        $('#errTitle').textContent = '该分享链接已过期';
+        $('#errDesc').textContent = '请联系设计师重新生成分享二维码。';
+        $('#errOverlay').classList.add('show');
+        return;
+      }
+      if (emb.encrypted) {
+        if (!pwd) {
+          $('#pwdTitle').textContent = (emb.name ? `「${emb.name}」` : '该项目') + '需要访问密码';
+          $('#pwdOverlay').classList.add('show');
+          $('#pwdErr').textContent = '';
+          return;
+        }
+        try {
+          const inner = await decryptCloudPayload(emb, pwd);
+          applyLoaded(inner);
+          $('#pwdOverlay').classList.remove('show');
+        } catch (e) {
+          $('#pwdErr').textContent = '密码不正确，请重试';
+          $('#pwdOverlay').classList.add('show');
+        }
+        return;
+      }
+      applyLoaded(emb);
+      return;
+    }
+    const qs = new URLSearchParams(location.search);
+    const id = qs.get('id');
+    if (!id) {
+      $('#errTitle').textContent = '缺少分享编号';
+      $('#errOverlay').classList.add('show');
+      return;
+    }
+
+    const isCloud = !!(window.__CLOUD_CFG__ || /\.(github\.io|githack\.com)$/i.test(location.hostname));
+    if (isCloud) {
+      try {
+        if (!cachedCloudDoc) {
+          const cfg = window.__CLOUD_CFG__;
+          const ts = Date.now();
+          const urls = [`data/${encodeURIComponent(id)}.json?t=${ts}`];
+          if (cfg && cfg.owner && cfg.repo) {
+            const branches = cfg.branch ? [cfg.branch] : ['main', 'master'];
+            if (!branches.includes('main')) branches.push('main');
+            if (!branches.includes('master')) branches.push('master');
+            const br0 = branches[0];
+            /* 优先读同源与实时镜像，避免 jsDelivr 缓存旧模型；jsDelivr 放在后面做兜底 */
+            urls.push(`https://ghfast.top/https://raw.githubusercontent.com/${cfg.owner}/${cfg.repo}/${br0}/data/${encodeURIComponent(id)}.json?t=${ts}`);
+            urls.push(`https://raw.githubusercontent.com/${cfg.owner}/${cfg.repo}/${br0}/data/${encodeURIComponent(id)}.json?t=${ts}`);
+            urls.push(`https://fastly.jsdelivr.net/gh/${cfg.owner}/${cfg.repo}@${br0}/data/${encodeURIComponent(id)}.json`);
+            urls.push(`https://cdn.jsdelivr.net/gh/${cfg.owner}/${cfg.repo}@${br0}/data/${encodeURIComponent(id)}.json`);
+            branches.forEach(br => {
+              if (br !== br0) {
+                urls.push(`https://raw.githubusercontent.com/${cfg.owner}/${cfg.repo}/${br}/data/${encodeURIComponent(id)}.json?t=${ts}`);
+              }
+            });
+          }
+          for (const u of urls) {
+            try {
+              const ctl = new AbortController();
+              const tm = setTimeout(() => ctl.abort(), 5500);
+              const r = await fetch(u, { signal: ctl.signal, cache: 'no-store' });
+              clearTimeout(tm);
+              if (r.ok) { cachedCloudDoc = await r.json(); break; }
+            } catch (e) { }
+          }
+        }
+        if (!cachedCloudDoc) {
+          $('#errTitle').textContent = '未找到该云端项目';
+          $('#errDesc').textContent = '若刚刚发布，云端缓存同步通常需 10~30 秒，请稍后刷新重试。';
+          $('#errOverlay').classList.add('show');
+          return;
+        }
+        const exp = cachedCloudDoc.expiresAt || (cachedCloudDoc.meta && cachedCloudDoc.meta.expiresAt) || '';
+        if (exp && new Date(exp).getTime() < Date.now()) {
+          $('#errTitle').textContent = '该分享链接已过期';
+          $('#errDesc').textContent = '请联系设计师重新生成分享二维码。';
+          $('#errOverlay').classList.add('show');
+          return;
+        }
+        if (cachedCloudDoc.encrypted) {
+          if (!pwd) {
+            $('#pwdTitle').textContent = (cachedCloudDoc.name ? `「${cachedCloudDoc.name}」` : '该项目') + '需要访问密码';
+            $('#pwdOverlay').classList.add('show');
+            $('#pwdErr').textContent = '';
+            return;
+          }
+          try {
+            const inner = await decryptCloudPayload(cachedCloudDoc, pwd);
+            $('#pwdOverlay').classList.remove('show');
+            applyLoaded(inner);
+          } catch (e) {
+            $('#pwdErr').textContent = '密码不正确，请重试';
+            $('#pwdOverlay').classList.add('show');
+          }
+          return;
+        }
+        $('#pwdOverlay').classList.remove('show');
+        applyLoaded(cachedCloudDoc);
+      } catch (e) {
+        $('#errTitle').textContent = '云端加载失败';
+        $('#errDesc').textContent = '请检查网络连接后刷新页面。';
+        $('#errOverlay').classList.add('show');
+      }
+      return;
+    }
+
+    try {
+      const url = `/api/share/${encodeURIComponent(id)}` + (pwd ? `?pwd=${encodeURIComponent(pwd)}` : '');
+      const resp = await fetch(url);
+      const data = await resp.json();
+      if (resp.status === 401 && data.needPassword) {
+        $('#pwdTitle').textContent = (data.name ? `「${data.name}」` : '该项目') + '需要访问密码';
+        $('#pwdOverlay').classList.add('show');
+        $('#pwdErr').textContent = pwd ? '密码不正确，请重试' : '';
+        return;
+      }
+      if (resp.status === 410) {
+        $('#errTitle').textContent = '该分享链接已过期';
+        $('#errDesc').textContent = '请联系设计师重新生成分享二维码。';
+        $('#errOverlay').classList.add('show');
+        return;
+      }
+      if (!resp.ok || !data.ok) {
+        $('#errTitle').textContent = '未找到该项目';
+        $('#errDesc').textContent = data.error || '分享可能已被删除。';
+        $('#errOverlay').classList.add('show');
+        return;
+      }
+      $('#pwdOverlay').classList.remove('show');
+      applyLoaded(data);
+    } catch (e) {
+      $('#errTitle').textContent = '连接电脑端失败';
+      $('#errDesc').textContent = '若为临时通道，请确认电脑端软件已打开；建议使用永久云二维码，电脑关机也能看。';
+      $('#errOverlay').classList.add('show');
+    }
+  }
+
+  $('#pwdSubmit').onclick = () => loadShare($('#pwdInput').value.trim());
+  $('#pwdInput').addEventListener('keydown', e => { if (e.key === 'Enter') loadShare($('#pwdInput').value.trim()); });
+
+  loadShare('');
+})();
+</script>
+</body>
+</html>
