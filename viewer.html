@@ -210,6 +210,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 const Space3D = (() => {
 
   const PALETTES = [
+    { id: 'orig',   name: '模型原色', swatch: 'linear-gradient(135deg,#d8b48a 50%,#6d4c35 50%)', cab: '#d9be9c', door: '#e7d2b5', top: '#f1eee8', kick: '#9d8265', mirror: '#bfe0f5', fabric: '#cfc9be', metal: '#5a6470' },
     { id: 'oak',    name: '原木暖橡', swatch: '#d8b48a', cab: '#d9be9c', door: '#e7d2b5', top: '#f1eee8', kick: '#9d8265', mirror: '#bfe0f5', fabric: '#cfc9be', metal: '#5a6470' },
     { id: 'white',  name: '珐琅极简白', swatch: '#f1f5f9', cab: '#dde5ef', door: '#f5f8fc', top: '#d2dbe6', kick: '#b4c0cf', mirror: '#bce2f7', fabric: '#d7dce3', metal: '#64748b' },
     { id: 'walnut', name: '胡桃深木', swatch: '#7c5539', cab: '#8b6244', door: '#9e7251', top: '#e9e4dc', kick: '#5d3e28', mirror: '#b4d7eb', fabric: '#a89f94', metal: '#3e444c' },
@@ -617,7 +618,12 @@ const Space3D = (() => {
       selectedPartTransparent = false;
       hiddenPartKeys.clear();
       indexParts();
-      const pi = scene && scene.paletteId ? PALETTES.findIndex(x => x.id === scene.paletteId) : 0;
+      const hasPartColor = !!(scene && (scene.objects || []).some(o =>
+        (o.boxes || []).some(b => b.color || (b.opacity != null && b.opacity < 0.96)) ||
+        (o.meshes || []).some(m => m.color || (m.opacity != null && m.opacity < 0.96))
+      ));
+      const wantPal = (scene && scene.paletteId) || (hasPartColor ? 'orig' : 'oak');
+      const pi = PALETTES.findIndex(x => x.id === wantPal);
       paletteIdx = pi >= 0 ? pi : 0;
       updateCursor();
       notifySelection();
@@ -958,12 +964,15 @@ const Space3D = (() => {
       function appearance(part, pKey) {
         const selected = selectedPartKey === pKey;
         const ghost = ghostOthers && !selected;
-        const translucent = ghost || (selected && selectedPartTransparent);
+        const isGlass = !selected && part.opacity != null && part.opacity > 0 && part.opacity < 0.96;
+        const translucent = ghost || (selected && selectedPartTransparent) || isGlass;
+        const baseColor = (pal.id === 'orig' && part.color) ? part.color : (pal[part.mat] || pal.cab);
+        const opacity = ghost ? 0.16 : ((selected && selectedPartTransparent) ? 0.30 : (isGlass ? part.opacity : null));
         return {
           translucent,
           selected,
-          color: selected ? '#c81010' : (ghost ? '#99a4b2' : (part.color || pal[part.mat] || pal.cab)),
-          opacity: translucent ? (selected ? 0.30 : 0.16) : null,
+          color: selected ? '#c81010' : (ghost ? '#99a4b2' : baseColor),
+          opacity,
           stroke: selected ? '#2463e3' : (ghost ? 'rgba(71,85,105,0.42)' : outMode.stroke),
           width: selected ? 1.8 : (ghost ? 0.8 : outMode.width)
         };
