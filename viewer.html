@@ -228,8 +228,8 @@ const Space3D = (() => {
   const VIEW_PRESETS = [
     { id: 'iso',   label: '等轴', yaw: -26 * Math.PI / 180, pitch: 18 * Math.PI / 180 },
     { id: 'front', label: '正视', yaw: 0,                   pitch: 0 },
-    { id: 'right', label: '右视', yaw: -Math.PI / 2,        pitch: 0 },
-    { id: 'left',  label: '左视', yaw: Math.PI / 2,         pitch: 0 },
+    { id: 'right', label: '右视', yaw: Math.PI / 2,         pitch: 0 },
+    { id: 'left',  label: '左视', yaw: -Math.PI / 2,        pitch: 0 },
     { id: 'back',  label: '背视', yaw: Math.PI,             pitch: 0 },
     { id: 'top',   label: '俯视', yaw: 0,                   pitch: 1.44 }
   ];
@@ -1503,7 +1503,7 @@ const Space3D = (() => {
         panY += dy / 2;
         dragMode = 'pan';
       } else if (dragMode === 'orbit') {
-        yaw += dx * 0.008;
+        yaw -= dx * 0.008;
         pitch = Math.max(-1.25, Math.min(1.48, pitch + dy * 0.007));
       } else {
         panX += dx;
