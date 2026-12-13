@@ -50,7 +50,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
   border:1px solid #cbd5e1;border-radius:12px;padding:7px 9px;box-shadow:0 8px 24px rgba(15,23,42,.12);
   display:none;align-items:center;gap:6px;backdrop-filter:blur(8px)}
 .sel-bar.show{display:flex}
-.sel-name{font-weight:700;color:#1d4ed8;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:34%}
+.sel-name{font-weight:700;color:#1d4ed8;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46%}
 .sel-dims{font-size:11.5px;color:#334155;font-family:ui-monospace,Consolas,monospace;white-space:nowrap}
 .sel-btn{height:27px;padding:0 8px;border:1px solid #cbd5e1;background:#fff;border-radius:7px;
   font-size:11.5px;font-weight:600;color:#334155;cursor:pointer;white-space:nowrap}
@@ -198,7 +198,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 
 <script>
 /* ============================================================
-   space3d.js —— 图享3D v1.8 立体空间与 2D CAD 渲染引擎（桌面端 + 手机扫码共用）
+   space3d.js —— 图享3D v1.9.2 立体空间与 2D CAD 渲染引擎（桌面端 + 手机扫码共用）
    · 零外部依赖：WebGL 硬件深度缓冲光栅化（彻底消除穿帮与卡顿）+ Canvas 2D 自动降级
    · 像素级 1/w 精确点选拾取 + 光标/双指锚点缩放（0.15x ~ 32x）
    · 完整交互：
@@ -991,15 +991,18 @@ const Space3D = (() => {
         { idx: [0, 1, 5, 4], tone: 'bottom' }
       ];
 
-      // 若有实体门板且关闭且未透视，跳过 LED 暖灯条绘制，防止灯条穿透实心门板
+      // 若有实体不透明门板/抽屉（含异形门板）且关闭未透视，跳过 LED 暖灯条绘制，防止灯条穿透实心门板；透明玻璃门不遮挡灯带
       let hasClosedOpaqueDoors = false;
       objs.forEach(o => {
-        (o.boxes || []).forEach((b, bi) => {
-          const r = guessPartRole(b, o.name, bi);
+        const checkClosedOpaque = (p, idx) => {
+          if (p && p.opacity != null && p.opacity > 0 && p.opacity < 0.96) return;
+          const r = guessPartRole(p, o.name, idx);
           if ((r === 'door' || r === 'drawer') && !hideDoors && openProgress < 0.08 && !ghostOthers && !outMode.wire) {
             hasClosedOpaqueDoors = true;
           }
-        });
+        };
+        (o.boxes || []).forEach(checkClosedOpaque);
+        (o.meshes || []).forEach(checkClosedOpaque);
       });
 
       objs.forEach((o, oi) => {
@@ -1082,26 +1085,75 @@ const Space3D = (() => {
           }
         });
 
-        /* 三角网格（异形/曲面 OBJ / STL / GLB） */
+        /* 三角网格（异形/曲面 .tdd / OBJ / STL / GLB） */
         (o.meshes || []).forEach((m, mi) => {
           const partMeta = records && records.m[mi];
           const pKey = (partMeta && partMeta.key) || (oi + ':m:' + mi);
           if (hiddenPartKeys.has(pKey)) return;
-          const isDoorMesh = partMeta && doorRoles.has(partMeta.role);
+          const mRole = (partMeta && partMeta.role) || guessPartRole(m, o.name, mi);
+          const isDoorMesh = doorRoles.has(mRole);
           if (hideDoors && isDoorMesh) return;
 
           const verts = m.verts || [], tris = m.tris || [];
           const vLen = Math.floor(verts.length / 3);
+          const wv = new Float64Array(vLen * 3);
           const pv = new Array(vLen);
-          const pullZ = isDoorMesh ? 220 * openProgress : 0;
           const [dx, dy, dz] = partOffset(partMeta, partMeta && partMeta.bounds);
+
+          // 异形门板按铰链旋转开启、异形抽屉按朝向平拉开启，并与爆炸图偏移叠加
+          let rotHx = 0, rotHz = 0, rotCa = 1, rotSa = 0, doRotate = false;
+          let pullDx = 0, pullDz = 0;
+          if (isDoorMesh && openProgress > 0.001) {
+            const mb = (partMeta && partMeta.bounds) || null;
+            const facing = mb ? detectFrontAxis(Object.assign({}, mb, m), objBounds) : '+z';
+            if (mRole === 'door' && mb) {
+              doRotate = true;
+              if (facing === '+x' || facing === '-x') {
+                const midZ = objBounds ? (objBounds.z0 + objBounds.z1) / 2 : (mb.z0 + mb.z1) / 2;
+                const hingeSide = m.hinge || (((mb.z0 + mb.z1) / 2 <= midZ) ? 'left' : 'right');
+                rotHx = facing === '+x' ? mb.x0 : mb.x1;
+                rotHz = hingeSide === 'left' ? mb.z0 : mb.z1;
+                const dir = (facing === '+x' ? 1 : -1) * (hingeSide === 'left' ? 1 : -1);
+                const ang = dir * (68 * Math.PI / 180) * openProgress;
+                rotCa = Math.cos(ang); rotSa = Math.sin(ang);
+              } else {
+                const midObj = objBounds ? (objBounds.x0 + objBounds.x1) / 2 : (mb.x0 + mb.x1) / 2;
+                const hingeSide = m.hinge || (((mb.x0 + mb.x1) / 2 <= midObj) ? 'left' : 'right');
+                rotHx = (m.hingeX != null) ? m.hingeX : (hingeSide === 'left' ? mb.x0 : mb.x1);
+                rotHz = (m.hingeZ != null) ? m.hingeZ : (facing === '+z' ? mb.z0 : mb.z1);
+                const sign = (facing === '+z' ? 1 : -1) * (hingeSide === 'left' ? -1 : 1);
+                const ang = sign * (68 * Math.PI / 180) * openProgress;
+                rotCa = Math.cos(ang); rotSa = Math.sin(ang);
+              }
+            } else {
+              const pull = (m.pullZ || 220) * openProgress;
+              if (facing === '+z') pullDz = pull;
+              else if (facing === '-z') pullDz = -pull;
+              else if (facing === '+x') pullDx = pull;
+              else pullDx = -pull;
+            }
+          }
+
+          let sumX = 0, sumY = 0, sumZ = 0;
           for (let i = 0; i < vLen; i++) {
-            pv[i] = proj(verts[i * 3] + dx, verts[i * 3 + 1] + dy, verts[i * 3 + 2] + pullZ + dz);
+            const k = i * 3;
+            let vx = verts[k], vy = verts[k + 1], vz = verts[k + 2];
+            if (doRotate) {
+              const rx = vx - rotHx, rz = vz - rotHz;
+              vx = rotHx + rx * rotCa - rz * rotSa;
+              vz = rotHz + rx * rotSa + rz * rotCa;
+            } else {
+              vx += pullDx;
+              vz += pullDz;
+            }
+            vx += dx; vy += dy; vz += dz;
+            wv[k] = vx; wv[k + 1] = vy; wv[k + 2] = vz;
+            sumX += vx; sumY += vy; sumZ += vz;
+            pv[i] = proj(vx, vy, vz);
           }
           const style = appearance(m, pKey);
-          if (showPartNumbers && partMeta && partMeta.bounds) {
-            const b = partMeta.bounds;
-            labelPart(partMeta, [(b.x0 + b.x1) / 2 + dx, (b.y0 + b.y1) / 2 + dy, (b.z0 + b.z1) / 2 + pullZ + dz]);
+          if (showPartNumbers && vLen > 0) {
+            labelPart(partMeta, [sumX / vLen, sumY / vLen, sumZ / vLen]);
           }
 
           for (let i = 0; i < tris.length; i += 3) {
@@ -1109,17 +1161,17 @@ const Space3D = (() => {
             const a = pv[t0], b = pv[t1], c2 = pv[t2];
             if (!a || !b || !c2) continue;
             const i0 = t0 * 3, i1 = t1 * 3, i2 = t2 * 3;
-            const ux = verts[i1] - verts[i0], uy = verts[i1 + 1] - verts[i0 + 1], uz = verts[i1 + 2] - verts[i0 + 2];
-            const vx = verts[i2] - verts[i0], vy = verts[i2 + 1] - verts[i0 + 1], vz = verts[i2 + 2] - verts[i0 + 2];
+            const ux = wv[i1] - wv[i0], uy = wv[i1 + 1] - wv[i0 + 1], uz = wv[i1 + 2] - wv[i0 + 2];
+            const vx = wv[i2] - wv[i0], vy = wv[i2 + 1] - wv[i0 + 1], vz = wv[i2 + 2] - wv[i0 + 2];
             const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
             const nl = Math.hypot(nx, ny, nz) || 1;
             const light = 0.72 + 0.36 * Math.abs((nx * 0.35 + ny * 0.78 + nz * 0.52) / nl);
             renderList.push({
               pts: [a, b, c2],
               worldPts: [
-                [verts[i0] + dx, verts[i0 + 1] + dy, verts[i0 + 2] + pullZ + dz],
-                [verts[i1] + dx, verts[i1 + 1] + dy, verts[i1 + 2] + pullZ + dz],
-                [verts[i2] + dx, verts[i2 + 1] + dy, verts[i2 + 2] + pullZ + dz]
+                [wv[i0], wv[i0 + 1], wv[i0 + 2]],
+                [wv[i1], wv[i1 + 1], wv[i1 + 2]],
+                [wv[i2], wv[i2 + 1], wv[i2 + 2]]
               ],
               d: (a.d + b.d + c2.d) / 3,
               fill: shadeHex(style.color, light, lightsOn && !style.selected && !style.translucent ? 0.45 : 0, style.opacity),
@@ -1615,7 +1667,7 @@ const Space3D = (() => {
         return {
           hasParts: records.length > 0,
           hasDoors: records.some(part => doorRoles.has(part.role)),
-          hasLighting: [...objectParts.keys()].some(object => object.boxes && object.boxes.length),
+          hasLighting: [...objectParts.keys()].some(object => (object.boxes && object.boxes.length) || (object.meshes && object.meshes.length)),
           canOrbit: !!(scene && scene.objects && scene.objects.length && !scene.is2D)
         };
       },
