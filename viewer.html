@@ -198,7 +198,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 
 <script>
 /* ============================================================
-   space3d.js —— 图享3D v1.9.3 立体空间与 2D CAD 渲染引擎（桌面端 + 手机扫码共用）
+   space3d.js —— 图享3D v2.0.0 立体空间与 2D CAD 渲染引擎（桌面端 + 手机扫码共用）
    · 零外部依赖：WebGL 硬件深度缓冲光栅化（彻底消除穿帮与卡顿）+ Canvas 2D 自动降级
    · 像素级 1/w 精确点选拾取 + 光标/双指锚点缩放（0.15x ~ 32x）
    · 完整交互：
@@ -1516,8 +1516,11 @@ const Space3D = (() => {
     /* 统一鼠标与触屏指针事件：光标/双指中心锚点缩放 */
     const pointers = new Map();
     let dragMode = null, didDrag = false;
-    const listeners = new AbortController();
-    const listen = (type, callback, options = {}) => canvas.addEventListener(type, callback, { ...options, signal: listeners.signal });
+    const cleanupFns = [];
+    const listen = (type, callback, options) => {
+      canvas.addEventListener(type, callback, options);
+      cleanupFns.push(() => canvas.removeEventListener(type, callback, options));
+    };
 
     function zoomAt(factor, clientX, clientY) {
       const next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom * factor));
@@ -1595,7 +1598,8 @@ const Space3D = (() => {
     const redraw = () => { if (canvas.isConnected) { resize(); render(); } };
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(redraw) : null;
     if (observer) observer.observe(canvas);
-    window.addEventListener('resize', redraw, { signal: listeners.signal });
+    window.addEventListener('resize', redraw);
+    cleanupFns.push(() => window.removeEventListener('resize', redraw));
 
     function toggleSpin(on) {
       autoSpin = (on !== undefined) ? !!on : !autoSpin;
@@ -1643,7 +1647,7 @@ const Space3D = (() => {
       pickAt,
       getState,
       dispose() {
-        listeners.abort();
+        while (cleanupFns.length) { try { cleanupFns.pop()(); } catch { } }
         if (observer) observer.disconnect();
         cancelAnimationFrame(spinRaf);
         cancelAnimationFrame(openRaf);
@@ -1755,7 +1759,8 @@ const Space3D = (() => {
       const matches = parts.filter(part => [part.name, '#' + part.number, part.objName, part.dims]
         .some(text => String(text || '').toLowerCase().includes(query)));
       count.textContent = parts.length ? `${matches.length} / ${parts.length} 件 · 点击高亮并定位` : '此项目没有可选板件';
-      results.replaceChildren(...matches.slice(0, limit).map(part => {
+      results.textContent = '';
+      matches.slice(0, limit).forEach(part => {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'space-parts-row';
@@ -1767,13 +1772,13 @@ const Space3D = (() => {
         const dims = document.createElement('span');
         dims.className = 'dims';
         dims.textContent = (part.isBounds ? '≈ ' : '') + part.dims + ' mm';
-        button.append(number, label, dims);
+        button.appendChild(number); button.appendChild(label); button.appendChild(dims);
         button.onclick = () => {
           const selected = viewer.selectPart(part.key);
           if (selected && onSelected) onSelected(selected);
         };
-        return button;
-      }));
+        results.appendChild(button);
+      });
       more.hidden = matches.length <= limit;
     }
     input.oninput = () => { limit = pageSize; update(); };
@@ -1798,7 +1803,9 @@ const Space3D = (() => {
     if (dimensions.length && dimensions.every(record => !record.dimension)) {
       count.textContent += '。重新导入 DWG 或 DXF 可显示量取端点。';
     }
-    host.replaceChildren(count, ...dimensions.map((record, i) => {
+    host.textContent = '';
+    host.appendChild(count);
+    dimensions.forEach((record, i) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'space-parts-row';
@@ -1808,28 +1815,28 @@ const Space3D = (() => {
       const rawText = record.label.text;
       const numeric = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(rawText);
       text.textContent = numeric && record.units === 4 ? rawText + ' mm' : rawText;
-      button.append(number, text);
+      button.appendChild(number); button.appendChild(text);
       const angle = record.dimension && record.dimension.angle;
       const kind = record.dimension && record.dimension.kind;
       if (kind && kind !== 'linear') {
         const tag = document.createElement('span');
         tag.className = 'dims';
         tag.textContent = kind === 'radial' ? '半径' : kind === 'diameter' ? '直径' : kind === 'angular' ? '角度' : kind;
-        button.append(tag);
+        button.appendChild(tag);
       } else if (Number.isFinite(angle)) {
         const direction = document.createElement('span');
         direction.className = 'dims';
         if (Math.abs(Math.sin(angle)) < 1e-6) direction.textContent = '横向';
         else if (Math.abs(Math.cos(angle)) < 1e-6) direction.textContent = '竖向';
         else direction.textContent = '斜向';
-        button.append(direction);
+        button.appendChild(direction);
       }
       button.onclick = () => {
         viewer.focusDrawingDimension(record);
         if (onSelected) onSelected(record);
       };
-      return button;
-    }));
+      host.appendChild(button);
+    });
   }
 
   return {
@@ -2365,10 +2372,10 @@ window.__CLOUD_CFG__ = { owner: "DJH5257", repo: "spaceqr-3d", branch: "main" };
           }
           for (const u of urls) {
             try {
-              const ctl = new AbortController();
-              const tm = setTimeout(() => ctl.abort(), 5500);
-              const r = await fetch(u, { signal: ctl.signal, cache: 'no-store' });
-              clearTimeout(tm);
+              const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+              const tm = ctl ? setTimeout(() => ctl.abort(), 5500) : 0;
+              const r = await fetch(u, ctl ? { signal: ctl.signal, cache: 'no-store' } : { cache: 'no-store' });
+              if (tm) clearTimeout(tm);
               if (r.ok) { cachedCloudDoc = await r.json(); break; }
             } catch { }
           }
